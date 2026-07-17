@@ -332,10 +332,11 @@ export default function FinancePage() {
 
   async function submitUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setUploading(true);
     setBanner(null);
     try {
-      const form = new FormData(event.currentTarget);
+      const form = new FormData(formElement);
       const file = form.get("file");
       if (!(file instanceof File) || file.size === 0) throw new Error("Choose a bank statement file");
       const result = await uploadBankStatement(form);
@@ -343,7 +344,7 @@ export default function FinancePage() {
         type: "ok",
         message: `Imported ${result.summary.rows_imported} new rows, skipped ${result.summary.rows_duplicate} duplicates`
       });
-      event.currentTarget.reset();
+      formElement.reset();
       await loadAll();
       setView("review");
     } catch (error) {
