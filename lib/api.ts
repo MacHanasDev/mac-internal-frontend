@@ -260,6 +260,7 @@ export type FinanceTransaction = {
   amount: number;
   direction: "DR" | "CR";
   signed_amount: number;
+  loan_emi_interest_amount?: number | string | null;
   balance?: number | null;
   cashflow_group: string;
   pl_category: string;

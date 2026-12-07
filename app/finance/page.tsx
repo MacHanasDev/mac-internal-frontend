@@ -209,6 +209,10 @@ function money(value?: number | string | null) {
   });
 }
 
+function splitMoney(value: number) {
+  return value.toLocaleString("en-IN", { style: "currency", currency: "INR" });
+}
+
 function percent(value?: number | string | null) {
   const amount = Number(value || 0);
   return `${amount.toFixed(1)}%`;
@@ -270,6 +274,7 @@ export default function FinancePage() {
   const [cashflowGroups, setCashflowGroups] = useState(DEFAULT_CASHFLOW_GROUPS);
   const [plCategories, setPlCategories] = useState(DEFAULT_PL_CATEGORIES);
   const [selectedTransaction, setSelectedTransaction] = useState<FinanceTransaction | null>(null);
+  const [emiEdit, setEmiEdit] = useState({ group: "", interest: "" });
   const [selectedTransactionIds, setSelectedTransactionIds] = useState<string[]>([]);
   const [selectedRuleIds, setSelectedRuleIds] = useState<string[]>([]);
   const [bulkClassificationOpen, setBulkClassificationOpen] = useState(false);
@@ -425,11 +430,13 @@ export default function FinancePage() {
     event.preventDefault();
     if (!selectedTransaction) return;
     const form = new FormData(event.currentTarget);
+    const emiInterest = String(form.get("loan_emi_interest_amount") ?? "").trim();
     try {
       await updateFinanceTransactionClassification(selectedTransaction.id, {
         cashflow_group: String(form.get("cashflow_group") || "UNCLASSIFIED"),
         pl_category: String(form.get("pl_category") || "Unclassified"),
         pl_subcategory: String(form.get("pl_subcategory") || "") || null,
+        ...(form.has("loan_emi_interest_amount") ? { loan_emi_interest_amount: emiInterest || null } : {}),
         counterparty_type: String(form.get("counterparty_type") || "UNKNOWN"),
         counterparty_name: String(form.get("counterparty_name") || "") || null,
         is_internal_transfer: form.get("is_internal_transfer") === "on",
@@ -764,7 +771,7 @@ export default function FinancePage() {
             <div>
               <h2>Earnings Before Income Tax</h2>
               <p className="muted">
-                {profitability.fy_label} / Customer payments - pre-tax expenses. Unsplit loan EMIs are excluded from expenses.
+                {profitability.fy_label} / Pre-tax expenses include recorded EMI interest. Unsplit EMIs are excluded.
               </p>
             </div>
           </div>
@@ -1238,7 +1245,10 @@ export default function FinancePage() {
                 </td>
                 <td>
                   <div className="row-actions">
-                    <button className="btn secondary" type="button" onClick={() => setSelectedTransaction(item)}>
+                    <button className="btn secondary" type="button" onClick={() => {
+                      setEmiEdit({ group: item.cashflow_group, interest: String(item.loan_emi_interest_amount ?? "") });
+                      setSelectedTransaction(item);
+                    }}>
                       <Pencil size={14} /> {compact ? "Classify" : "Edit"}
                     </button>
                   </div>
@@ -1256,6 +1266,8 @@ export default function FinancePage() {
     if (!item) return null;
     const categoryFallback = unclassifiedCategory(item);
     const categoryOptions = optionsWithCurrent([...new Set([...plCategories, ...DEFAULT_PL_CATEGORIES])], item.pl_category || categoryFallback);
+    const interest = Number(emiEdit.interest);
+    const showEmiSplit = emiEdit.group === "LOAN_EMI" && item.direction === "DR";
     return (
       <div className="modal-backdrop" role="presentation">
         <form key={item.id} className="modal" onSubmit={submitClassification}>
@@ -1276,12 +1288,31 @@ export default function FinancePage() {
             <div className="form-grid">
               <label>
                 Cashflow Group
-                <select name="cashflow_group" defaultValue={item.cashflow_group} onChange={(event) => applyClassificationDefaults(event, [item])}>
+                <select name="cashflow_group" defaultValue={item.cashflow_group} onChange={(event) => {
+                  applyClassificationDefaults(event, [item]);
+                  const group = event.currentTarget.value;
+                  setEmiEdit((current) => ({ ...current, group }));
+                }}>
                   {optionsWithCurrent(cashflowGroups, item.cashflow_group).map((group) => (
                     <option key={group} value={group}>{pretty(group)}</option>
                   ))}
                 </select>
               </label>
+              {showEmiSplit ? (
+                <>
+                  <label>
+                    Loan EMI Interest (INR)
+                    <input name="loan_emi_interest_amount" type="number" min="0" max={item.amount} step="0.01"
+                      value={emiEdit.interest} onChange={(event) => setEmiEdit({ ...emiEdit, interest: event.currentTarget.value })} />
+                  </label>
+                  <label>
+                    Loan EMI Principal (INR)
+                    <output>{emiEdit.interest !== "" && interest >= 0 && interest <= Number(item.amount)
+                      ? splitMoney(Number(item.amount) - interest)
+                      : "Unsplit"}</output>
+                  </label>
+                </>
+              ) : null}
               <label>
                 P&L Category
                 <select name="pl_category" defaultValue={item.pl_category || categoryFallback}>
