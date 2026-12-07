@@ -61,7 +61,7 @@ export default function PersonalLoansPage() {
   return (
     <InternalShell user={user} active="personal-loans">
       <header className="topbar">
-        <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Personal Loans</h1><p className="muted">Co-founder funding received by MacHanas</p></div>
+        <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Personal Loans</h1><p className="muted">Working-capital loans from individual lenders</p></div>
         <button className="btn primary" type="button" disabled={busy || !register?.available_credits.length}
           onClick={() => setAdding(!adding)}>
           {adding ? <X size={16} /> : <Plus size={16} />} {adding ? "Cancel" : "Add Personal Loan"}
@@ -70,7 +70,7 @@ export default function PersonalLoansPage() {
       {error && <div className="banner error" role="alert">{error}</div>}
       {!register && !error && <p>Loading personal loans...</p>}
       {register && <section className="metrics-grid">
-        <article className="metric-card"><div className="metric-label">Total Co-founder Funding Received</div>
+        <article className="metric-card"><div className="metric-label">Total Personal Loan Funding Received</div>
           <div className="metric-value">{money(register.items.reduce((sum, loan) => sum + loan.amount, 0))}</div></article>
         <article className="metric-card"><div className="metric-label">Recorded Loans</div><div className="metric-value">{register.items.length}</div></article>
       </section>}
@@ -82,19 +82,19 @@ export default function PersonalLoansPage() {
             {register.available_credits.map((credit) => <option key={credit.bank_transaction_id} value={credit.bank_transaction_id}>
               {credit.received_on} · {money(credit.amount)} · {credit.description}</option>)}
           </select></label>
-          <label>Co-founder / Lender<input name="lender" maxLength={160} required /></label>
+          <label>Lender Name<input name="lender" maxLength={160} required /></label>
           <label>Annual Interest Rate (%)<input name="annual_interest_rate" type="number" min="0" max="100" step="0.0001" required /></label>
           <label className="full">Notes<textarea name="notes" maxLength={1000} /></label>
         </div>
         <button className="btn primary" type="submit" disabled={busy || !selected}>Save Loan</button>
       </form>}
       {register && <section className="panel">
-        <h2>Co-founder Loan Register</h2>
-        {!register.items.length ? <p>No co-founder loans recorded.</p> : <div className="table-wrap"><table>
-          <thead><tr><th>Lender</th><th>Date Received</th><th>Principal Received</th><th>Annual Rate</th><th>Bank Credit</th><th>Notes</th></tr></thead>
+        <h2>Personal Loan Register</h2>
+        {!register.items.length ? <p>No personal loans recorded.</p> : <div className="table-wrap"><table>
+          <thead><tr><th>Lender Name</th><th>Date Received</th><th>Principal Received</th><th>Annual Rate</th><th>Bank Credit</th><th>Notes</th></tr></thead>
           <tbody>{register.items.map((loan) => <tr key={loan.id}>
             <td><strong>{loan.lender}</strong></td><td>{loan.received_on}</td><td>{money(loan.amount)}</td>
-            <td>{loan.annual_interest_rate}%</td><td>{loan.description}</td><td>{loan.notes || "-"}</td>
+            <td>{loan.annual_interest_rate === null ? "Pending" : `${loan.annual_interest_rate}%`}</td><td>{loan.description}</td><td>{loan.notes || "-"}</td>
           </tr>)}</tbody>
         </table></div>}
       </section>}

@@ -535,7 +535,7 @@ export type FounderLoanCredit = {
 export type FounderLoan = FounderLoanCredit & {
   id: string;
   lender: string;
-  annual_interest_rate: number;
+  annual_interest_rate: number | null;
   notes: string | null;
 };
 
