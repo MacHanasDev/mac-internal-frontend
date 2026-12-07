@@ -1,0 +1,221 @@
+"use client";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { Download, ExternalLink, Link2, Plus, Upload, X } from "lucide-react";
+import InternalShell from "@/components/InternalShell";
+import {
+  createFinanceLoan, downloadFinanceLoanDocument, getProfile, linkFinanceLoanPayment,
+  listFinanceLoans, listFinanceTransactions, unlinkFinanceLoanPayment, uploadFinanceLoanDocument,
+  type FinanceLoan, type FinanceTransaction, type UserProfile
+} from "@/lib/api";
+
+const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const money = (amount: number) => currency.format(amount);
+const financeAccess = (user: UserProfile) => [user.role, ...(user.roles || [])]
+  .some((role) => ["SUPERADMIN", "FIN_ACCOUNTS"].includes(String(role || "").trim().toUpperCase().replace(/-/g, "_")));
+
+export default function LoansPage() {
+  const [user, setUser] = useState<UserProfile>();
+  const [loans, setLoans] = useState<FinanceLoan[]>([]);
+  const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<FinanceLoan>();
+  const [candidates, setCandidates] = useState<FinanceTransaction[]>([]);
+  const [transactionId, setTransactionId] = useState("");
+  const candidate = candidates.find((item) => item.id === transactionId);
+
+  async function refresh() {
+    setLoans((await listFinanceLoans()).items);
+    setReady(true);
+  }
+
+  useEffect(() => {
+    getProfile().then(async (profile) => {
+      setUser(profile);
+      if (financeAccess(profile)) await refresh();
+    }).catch((err: Error) => setError(err.message));
+  }, []);
+
+  async function mutate(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save loan changes.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function addLoan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void mutate(async () => {
+      await createFinanceLoan({
+        lender: form.get("lender"), document_url: form.get("document_url") || null,
+        repayment_type: form.get("repayment_type"), opening_date: form.get("opening_date"),
+        opening_principal: form.get("opening_principal"), prepaid_interest: form.get("prepaid_interest") || "0",
+        upfront_fees: form.get("upfront_fees") || "0"
+      });
+      setEditing(false);
+    });
+  }
+
+  async function chooseLoan(loan: FinanceLoan) {
+    setSelected(loan);
+    setCandidates([]);
+    setTransactionId("");
+    setError("");
+    setBusy(true);
+    try {
+      const groups = loan.repayment_type === "PRINCIPAL_ONLY" ? ["LOAN_REPAYMENT"] : ["LOAN_EMI", "LOAN_REPAYMENT", "LOAN_INTEREST"];
+      const result = await Promise.all(groups.map((group) =>
+        listFinanceTransactions(`?direction=DR&cashflow_group=${group}&from=${loan.opening_date}&limit=500`)
+      ));
+      const linked = new Set(loans.flatMap((item) => item.payments.map((payment) => payment.transaction_id)));
+      setCandidates(result.flatMap(({ items }) => items).filter((item) => !linked.has(item.id)
+        && (!loan.review_note || item.transaction_date.slice(0, 10) > loan.opening_date))
+        .sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load bank debits.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function attach(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    void mutate(async () => {
+      const file = data.get("file");
+      if (file instanceof File && file.size > 4 * 1024 * 1024) throw new Error("PDF exceeds 4 MB. Use a Drive link for larger files.");
+      await uploadFinanceLoanDocument(id, data);
+      form.reset();
+    });
+  }
+
+  async function download(id: string, filename: string) {
+    setError("");
+    try {
+      const url = URL.createObjectURL(await downloadFinanceLoanDocument(id));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not download document.");
+    }
+  }
+
+  if (!user) return <main className="main">{error ? <div role="alert">{error} <a href="/login">Sign in</a></div> : "Loading loans..."}</main>;
+  if (!financeAccess(user)) return <InternalShell user={user} active="loans"><h1>Financial access restricted</h1></InternalShell>;
+
+  const totals = [
+    ["Tracked principal outstanding", loans.reduce((sum, loan) => sum + loan.outstanding, 0)],
+    ["Principal repaid", loans.reduce((sum, loan) => sum + loan.principal_paid, 0)],
+    ["Interest paid on linked debits", loans.reduce((sum, loan) => sum + loan.interest_paid, 0)],
+    ["Linked cash outflow", loans.reduce((sum, loan) => sum + loan.cash_paid, 0)]
+  ] as const;
+
+  return (
+    <InternalShell user={user} active="loans">
+      <header className="topbar">
+        <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Loans</h1></div>
+        <button className="btn primary" type="button" disabled={!ready || busy} onClick={() => setEditing(!editing)}>
+          {editing ? <X size={16} /> : <Plus size={16} />} {editing ? "Cancel" : "Add Loan"}
+        </button>
+      </header>
+      {error && <div className="banner error" role="alert">{error}</div>}
+      {!ready && !error && <p>Loading loans...</p>}
+      {ready && loans.length > 0 && <section className="metrics-grid">
+        {totals.map(([label, value]) => <article key={label} className="metric-card">
+          <div className="metric-label">{label}</div><div className="metric-value">{money(value)}</div>
+        </article>)}
+      </section>}
+      {editing && <form className="panel" onSubmit={addLoan}>
+        <h2>Add Loan</h2>
+        <div className="form-grid">
+          <label>Lender<input name="lender" maxLength={160} required /></label>
+          <label>Repayment type<select name="repayment_type"><option value="EMI">EMI</option><option value="PRINCIPAL_ONLY">Principal-only NACH</option></select></label>
+          <label>Opening balance date<input name="opening_date" type="date" required /></label>
+          <label>Opening principal (INR)<input name="opening_principal" type="number" min="0.01" step="0.01" required /></label>
+          <label>Prepaid interest (INR)<input name="prepaid_interest" type="number" min="0" step="0.01" defaultValue="0" /></label>
+          <label>Upfront fees (INR)<input name="upfront_fees" type="number" min="0" step="0.01" defaultValue="0" /></label>
+          <label className="full">Google Drive document or folder link<input name="document_url" type="url" maxLength={2048} /></label>
+        </div>
+        <button className="btn primary" type="submit" disabled={busy}>Save Loan</button>
+      </form>}
+      {ready && <section className="panel">
+        <h2>Loan Register</h2>
+        <p className="muted">Balances use the recorded opening principal and linked bank debits. They may differ from lender statements.</p>
+        {loans.length === 0 ? <p>No loans recorded.</p> : <div className="table-wrap"><table>
+          <thead><tr><th>Lender</th><th>Opening principal</th><th>Principal repaid</th><th>Interest paid</th><th>Outstanding</th><th>Documents and payments</th></tr></thead>
+          <tbody>{loans.map((loan) => <tr key={loan.id}>
+            <td><strong>{loan.lender}</strong><div className="small muted">{loan.repayment_type === "EMI" ? "EMI" : "Principal-only NACH"} · {loan.opening_date}</div>
+              {loan.review_note && <details>
+                <summary><span className="status-pill warn">Needs review</span></summary>
+                <p className="small muted">{loan.review_note}</p>
+              </details>}
+            </td>
+            <td>{money(loan.opening_principal)}</td><td>{money(loan.principal_paid)}</td><td>{money(loan.interest_paid)}
+              {loan.prepaid_interest > 0 && <div className="small muted">Prepaid {money(loan.prepaid_interest)}</div>}
+              {loan.upfront_fees > 0 && <div className="small muted">Upfront fees {money(loan.upfront_fees)}</div>}
+            </td>
+            <td><strong>{money(loan.outstanding)}</strong><div className="small muted">{loan.payment_count} linked debits</div></td>
+            <td>
+              {loan.document_url && <a className="btn secondary" href={loan.document_url} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Drive</a>}
+              {loan.documents.map((doc) => <button className="btn secondary" type="button" key={doc.id} onClick={() => void download(doc.id, doc.filename)}><Download size={15} /> {doc.filename}</button>)}
+              <form className="button-row" onSubmit={(event) => attach(event, loan.id)}>
+                <input name="file" type="file" accept="application/pdf,.pdf" aria-label={`Select PDF for ${loan.lender}`} required />
+                <button className="btn secondary" type="submit" disabled={busy}><Upload size={15} /> Upload PDF</button>
+              </form>
+              <button className="btn secondary" type="button" disabled={busy} onClick={() => void chooseLoan(loan)}><Link2 size={15} /> Link Debit</button>
+            </td>
+          </tr>)}</tbody>
+        </table></div>}
+      </section>}
+      {loans.some((loan) => loan.payments.length > 0) && <section className="panel">
+        <h2>Linked Payments</h2>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Lender</th><th>Date</th><th>Cash outflow</th><th>Principal</th><th>Interest</th><th>Action</th></tr></thead>
+          <tbody>{loans.flatMap((loan) => loan.payments.map((payment) => <tr key={payment.transaction_id}>
+            <td>{loan.lender}</td><td>{payment.payment_date}</td><td>{money(payment.cash_amount)}</td>
+            <td>{money(payment.principal_amount)}</td><td>{money(payment.interest_amount)}</td>
+            <td><button className="btn secondary" type="button" disabled={busy}
+              onClick={() => void mutate(async () => { await unlinkFinanceLoanPayment(loan.id, payment.transaction_id); })}>
+              <X size={15} /> Unlink
+            </button></td>
+          </tr>))}</tbody>
+        </table></div>
+      </section>}
+      {selected && <form className="panel" onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void mutate(async () => {
+          await linkFinanceLoanPayment(selected.id, transactionId, String(form.get("interest") ?? "").trim() || null);
+          setSelected(undefined);
+        });
+      }}>
+        <h2>Link Bank Debit · {selected.lender}</h2>
+        <div className="form-grid">
+          <label className="full">Bank debit<select required value={transactionId} onChange={(event) => setTransactionId(event.target.value)}>
+            <option value="">{busy ? "Loading debits..." : "Select a debit"}</option>
+            {candidates.map((item) => <option key={item.id} value={item.id}>{item.transaction_date.slice(0, 10)} · {money(item.amount)} · {item.description}</option>)}
+          </select></label>
+          {selected.repayment_type === "EMI" && candidate && candidate.cashflow_group !== "LOAN_INTEREST" &&
+            <label>Verified interest (INR)<input key={candidate.id} name="interest" type="number" min="0" max={candidate.amount} step="0.01" defaultValue={candidate.loan_emi_interest_amount ?? ""} required /></label>}
+        </div>
+        <div className="button-row">
+          <button className="btn secondary" type="button" onClick={() => setSelected(undefined)}>Cancel</button>
+          <button className="btn primary" type="submit" disabled={busy || !candidate}>Link Payment</button>
+        </div>
+      </form>}
+    </InternalShell>
+  );
+}

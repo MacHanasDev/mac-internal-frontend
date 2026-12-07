@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import {
   BarChart3,
   ClipboardList,
+  Banknote,
   Landmark,
   FileClock,
   LogOut,
@@ -15,7 +16,7 @@ import { clearToken, type UserProfile } from "@/lib/api";
 type InternalShellProps = {
   children: ReactNode;
   user: UserProfile;
-  active: "hr" | "finance" | "org" | "policies" | "reports";
+  active: "hr" | "finance" | "loans" | "org" | "policies" | "reports";
 };
 
 export default function InternalShell({ children, user, active }: InternalShellProps) {
@@ -57,6 +58,12 @@ export default function InternalShell({ children, user, active }: InternalShellP
                 <span>Financial Cockpit</span>
               </button>
             )}
+            {canUseFinance && (active === "finance" || active === "loans") ? (
+              <a className={`nav-link ${active === "loans" ? "active" : ""}`} href="/finance/loans" style={{ paddingLeft: 28 }}>
+                <Banknote size={18} />
+                <span>Loans</span>
+              </a>
+            ) : null}
             <button className="nav-link disabled" type="button">
               <ClipboardList size={18} />
               <span>Org Actions</span>

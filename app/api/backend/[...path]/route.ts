@@ -35,8 +35,10 @@ function proxyHeaders(request: NextRequest) {
 
 function copyResponseHeaders(response: Response) {
   const headers = new Headers();
-  const contentType = response.headers.get("content-type");
-  if (contentType) headers.set("content-type", contentType);
+  for (const name of ["content-type", "content-disposition", "cache-control", "x-content-type-options"]) {
+    const value = response.headers.get(name);
+    if (value) headers.set(name, value);
+  }
 
   const setCookies =
     (response.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.() || [];
@@ -66,7 +68,7 @@ async function proxy(request: NextRequest, context: RouteContext) {
   const search = request.nextUrl.search || "";
   const url = `${backendUrl(path)}${search}`;
   const method = request.method;
-  const body = method === "GET" || method === "HEAD" ? undefined : await request.text();
+  const body = method === "GET" || method === "HEAD" ? undefined : await request.arrayBuffer();
 
   let response: Response;
   try {

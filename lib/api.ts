@@ -498,6 +498,63 @@ export async function getFinanceDashboard(params = "") {
   return request<FinanceDashboard>(`/pgvector/finance/dashboard${params}`);
 }
 
+export type FinanceLoan = {
+  id: string;
+  lender: string;
+  document_url: string | null;
+  repayment_type: "EMI" | "PRINCIPAL_ONLY";
+  opening_date: string;
+  opening_principal: number;
+  prepaid_interest: number;
+  upfront_fees: number;
+  review_note: string | null;
+  outstanding: number;
+  principal_paid: number;
+  interest_paid: number;
+  cash_paid: number;
+  payment_count: number;
+  documents: { id: string; filename: string }[];
+  payments: { transaction_id: string; payment_date: string; cash_amount: number; principal_amount: number; interest_amount: number }[];
+};
+
+const loansPath = "/pgvector/finance/loans";
+
+export function listFinanceLoans() {
+  return request<{ items: FinanceLoan[] }>(loansPath);
+}
+
+export function createFinanceLoan(values: Record<string, FormDataEntryValue | null>) {
+  return request<{ id: string }>(loansPath, { method: "POST", body: JSON.stringify(values) });
+}
+
+export function uploadFinanceLoanDocument(loanId: string, form: FormData) {
+  return request<{ id: string }>(`${loansPath}/${loanId}/documents`, { method: "POST", body: form });
+}
+
+export function linkFinanceLoanPayment(loanId: string, transactionId: string, interestAmount: string | null) {
+  return request<{ linked: boolean }>(`${loansPath}/${loanId}/payments`, {
+    method: "POST",
+    body: JSON.stringify({ transaction_id: transactionId, interest_amount: interestAmount })
+  });
+}
+
+export function unlinkFinanceLoanPayment(loanId: string, transactionId: string) {
+  return request<unknown>(`${loansPath}/${loanId}/payments/${transactionId}`, { method: "DELETE" });
+}
+
+export async function downloadFinanceLoanDocument(id: string, retryAuth = true): Promise<Blob> {
+  const headers = requestHeaders();
+  const token = getToken();
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  const response = await fetch(`${API_BASE}${loansPath}/documents/${id}`, { headers, credentials: "include" });
+  if (response.status === 401 && retryAuth) {
+    await refreshAccessToken();
+    return downloadFinanceLoanDocument(id, false);
+  }
+  if (!response.ok) throw new Error("Could not download loan document.");
+  return response.blob();
+}
+
 export async function listFinanceTransactions(params = "") {
   return request<ListResponse<FinanceTransaction>>(`/pgvector/finance/transactions${params}`);
 }
