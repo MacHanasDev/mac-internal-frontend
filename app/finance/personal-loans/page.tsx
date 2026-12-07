@@ -6,11 +6,12 @@ import InternalShell from "@/components/InternalShell";
 import {
   createFounderLoan, getProfile, linkFounderLoanRepayment, listFounderLoanRepaymentCandidates,
   listFounderLoans, unlinkFounderLoanRepayment, updateFounderLoanRate,
-  type FounderLoan, type FounderLoanRepaymentCandidate, type UserProfile
+  type FounderLoan, type FounderLoanRepaymentCandidate, type FounderRepaymentAllocation, type UserProfile
 } from "@/lib/api";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const money = (amount: number) => currency.format(amount);
+const paise = (amount: number | string) => Math.round(Number(amount) * 100);
 const balanceMoney = (amount: number | null) => amount === null ? "Rate pending" : money(amount);
 const DEFAULT_ANNUAL_RATE = 7;
 const financeAccess = (user: UserProfile) => [user.role, ...(user.roles || [])]
@@ -28,10 +29,19 @@ export default function PersonalLoansPage() {
   const [repaymentLoanId, setRepaymentLoanId] = useState<string>();
   const [debits, setDebits] = useState<FounderLoanRepaymentCandidate[]>([]);
   const [debitId, setDebitId] = useState("");
-  const [interest, setInterest] = useState("");
+  const [allocations, setAllocations] = useState<FounderRepaymentAllocation[]>([]);
   const selected = register?.available_credits.find((credit) => credit.bank_transaction_id === creditId);
   const repaymentLoan = register?.items.find((loan) => loan.id === repaymentLoanId);
   const debit = debits.find((item) => item.transaction_id === debitId);
+  const allocated = allocations.reduce((sum, row) => sum + paise(row.principal_amount) + paise(row.interest_amount), 0);
+  const unallocated = debit ? paise(debit.amount) - allocated : 0;
+  const eligibleLoans = register?.items.filter((loan) => debit && loan.received_on <= debit.paid_on) ?? [];
+  const nextLoan = eligibleLoans.find((loan) => !allocations.some((row) => row.loan_id === loan.id));
+  const balanced = unallocated === 0 && allocations.every((row) => paise(row.principal_amount) + paise(row.interest_amount) > 0);
+
+  function updateAllocation(index: number, values: Partial<FounderRepaymentAllocation>) {
+    setAllocations((rows) => rows.map((row, i) => i === index ? { ...row, ...values } : row));
+  }
 
   useEffect(() => {
     let active = true;
@@ -105,7 +115,7 @@ export default function PersonalLoansPage() {
 
   async function loadDebits(id: string) {
     setDebitId("");
-    setInterest("");
+    setAllocations([]);
     setDebits([]);
     setDebits((await listFounderLoanRepaymentCandidates(id)).items);
   }
@@ -231,8 +241,8 @@ export default function PersonalLoansPage() {
       </section>}
       {repaymentLoan && <form className="panel" onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !debit) return;
-        void changeRepayment(() => linkFounderLoanRepayment(repaymentLoan.id, debit.transaction_id, interest));
+        if (busy || !debit || !balanced) return;
+        void changeRepayment(() => linkFounderLoanRepayment(repaymentLoan.id, debit.transaction_id, allocations));
       }}>
         <h2>Link Repayment · {repaymentLoan.lender}</h2>
         <p className="muted">{repaymentLoan.received_on} · {money(repaymentLoan.amount)} original principal</p>
@@ -241,19 +251,48 @@ export default function PersonalLoansPage() {
             const id = event.target.value;
             const next = debits.find((item) => item.transaction_id === id);
             setDebitId(id);
-            setInterest(!next ? "" : next.cashflow_group === "LOAN_INTEREST" ? String(next.amount) : String(next.loan_emi_interest_amount ?? ""));
+            const interest = next?.cashflow_group === "LOAN_INTEREST" ? next.amount : next?.loan_emi_interest_amount ?? 0;
+            setAllocations(next ? [{
+              loan_id: repaymentLoan.id,
+              principal_amount: ((paise(next.amount) - paise(interest)) / 100).toFixed(2),
+              interest_amount: String(interest)
+            }] : []);
           }}>
             <option value="">{busy ? "Loading..." : debits.length ? "Select a bank debit" : "No eligible loan debits"}</option>
             {debits.map((item) => <option key={item.transaction_id} value={item.transaction_id}>{item.paid_on} · {money(item.amount)} · {item.description}</option>)}
           </select></label>
-          {debit && <>
-            <label>Interest Paid (INR)<input type="number" min="0" max={debit.amount} step="0.01" required
-              readOnly={debit.cashflow_group === "LOAN_INTEREST"} value={interest} onChange={(event) => setInterest(event.target.value)} /></label>
-            <label>Principal Repaid<output>{interest === "" || Number(interest) > debit.amount ? "-" : money(debit.amount - Number(interest))}</output></label>
-          </>}
         </div>
+        {debit && <>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Loan</th><th>Principal (INR)</th><th>Interest (INR)</th><th>Action</th></tr></thead>
+            <tbody>{allocations.map((row, index) => {
+              const loan = eligibleLoans.find((item) => item.id === row.loan_id);
+              const principalOnly = debit.cashflow_group === "LOAN_INTEREST";
+              return <tr key={index}>
+                <td><select aria-label={`Loan for allocation ${index + 1}`} value={row.loan_id}
+                  disabled={busy || index === 0} onChange={(event) => updateAllocation(index, { loan_id: event.target.value })}>
+                  {eligibleLoans.filter((item) => item.id === row.loan_id || !allocations.some((other) => other.loan_id === item.id)).map((item) =>
+                    <option key={item.id} value={item.id}>{item.lender} · {item.received_on} · {money(item.principal_outstanding)} outstanding</option>)}
+                </select></td>
+                <td><input aria-label={`Principal for allocation ${index + 1}`} type="number" min="0" step="0.01" required
+                  max={Math.min(debit.amount, loan?.principal_outstanding ?? 0)} readOnly={principalOnly}
+                  value={row.principal_amount} onChange={(event) => updateAllocation(index, { principal_amount: event.target.value })} /></td>
+                <td><input aria-label={`Interest for allocation ${index + 1}`} type="number" min="0" max={debit.amount} step="0.01" required
+                  value={row.interest_amount} onChange={(event) => updateAllocation(index, { interest_amount: event.target.value })} /></td>
+                <td>{index > 0 && <button className="icon-btn" type="button" aria-label="Remove allocation" title="Remove allocation" disabled={busy}
+                  onClick={() => setAllocations((rows) => rows.filter((_, i) => i !== index))}><X size={16} /></button>}</td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          <div className="button-row">
+            <button className="btn secondary" type="button" disabled={busy || !nextLoan} onClick={() => {
+              if (nextLoan) setAllocations((rows) => [...rows, { loan_id: nextLoan.id, principal_amount: "0", interest_amount: "0" }]);
+            }}><Plus size={16} /> Add Allocation</button>
+            <output aria-live="polite">{money(allocated / 100)} of {money(debit.amount)} allocated · {money(Math.abs(unallocated) / 100)} {unallocated < 0 ? "over" : "remaining"}</output>
+          </div>
+        </>}
         <div className="button-row">
-          <button className="btn primary" type="submit" disabled={busy || !debit}>Link Debit</button>
+          <button className="btn primary" type="submit" disabled={busy || !debit || !balanced}>Link Debit</button>
           <button className="btn secondary" type="button" disabled={busy} onClick={() => setRepaymentLoanId(undefined)}>Cancel</button>
         </div>
       </form>}
@@ -261,12 +300,12 @@ export default function PersonalLoansPage() {
         <h2>Linked Repayments</h2>
         <div className="table-wrap"><table>
           <thead><tr><th>Lender / Loan Date</th><th>Paid On</th><th>Bank Debit</th><th>Principal</th><th>Interest</th><th>Action</th></tr></thead>
-          <tbody>{register.items.flatMap((loan) => loan.repayments.map((payment) => <tr key={payment.transaction_id}>
+          <tbody>{register.items.flatMap((loan) => loan.repayments.map((payment) => <tr key={`${loan.id}-${payment.transaction_id}`}>
             <td>{loan.lender} · {loan.received_on}</td><td>{payment.paid_on}</td><td>{payment.description}</td>
             <td>{money(payment.principal_amount)}</td><td>{money(payment.interest_amount)}</td>
             <td><button className="btn secondary" type="button" disabled={busy}
               onClick={() => void changeRepayment(() => unlinkFounderLoanRepayment(loan.id, payment.transaction_id))}>
-              <Unlink size={16} /> Unlink
+              <Unlink size={16} /> Unlink Debit
             </button></td>
           </tr>))}</tbody>
         </table></div>

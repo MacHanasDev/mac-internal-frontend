@@ -565,9 +565,11 @@ export function listFounderLoanRepaymentCandidates(id: string) {
   return request<{ items: FounderLoanRepaymentCandidate[] }>(`${founderLoansPath}/${id}/repayment-candidates`);
 }
 
-export function linkFounderLoanRepayment(id: string, transactionId: string, interestAmount: string) {
+export type FounderRepaymentAllocation = { loan_id: string; principal_amount: string; interest_amount: string };
+
+export function linkFounderLoanRepayment(id: string, transactionId: string, allocations: FounderRepaymentAllocation[]) {
   return request<{ linked: boolean }>(`${founderLoansPath}/${id}/repayments`, {
-    method: "POST", body: JSON.stringify({ transaction_id: transactionId, interest_amount: interestAmount })
+    method: "POST", body: JSON.stringify({ transaction_id: transactionId, allocations })
   });
 }
 
