@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BanknoteArrowDown,
@@ -63,6 +63,7 @@ const EMPTY_SUMMARY: FinanceSummary = {
   investor_investments: 0,
   loan_disbursements: 0,
   loan_repayments: 0,
+  loan_emi: 0,
   loan_interest: 0,
   unclassified_inflow: 0,
   unclassified_outflow: 0,
@@ -91,6 +92,7 @@ const DEFAULT_CASHFLOW_GROUPS = [
   "INVESTOR_INVESTMENT",
   "LOAN_DISBURSEMENT",
   "LOAN_REPAYMENT",
+  "LOAN_EMI",
   "LOAN_INTEREST",
   "OTHER_INCOME",
   "OTHER_EXPENSE",
@@ -113,12 +115,73 @@ const DEFAULT_PL_CATEGORIES = [
   "Investor investment",
   "Loan received",
   "Loan principal repayment",
+  "Loan EMI",
   "Loan interest expense",
   "Other income",
   "Other expense",
   "Unclassified inflow",
   "Unclassified outflow"
 ];
+
+const CLASSIFICATION_DEFAULTS: Record<string, readonly [string, string]> = {
+  CUSTOMER_RECEIPT: ["Customer receipts", "CUSTOMER"],
+  SUPPLIER_PAYMENT: ["Goods purchase", "SUPPLIER"],
+  VENDOR_REFUND: ["Vendor Refund", "SUPPLIER"],
+  SALARY: ["Salary cost", "EMPLOYEE"],
+  OPERATING_EXPENSE: ["Operating expense", "UNKNOWN"],
+  TAX: ["Statutory and tax payments", "GOVERNMENT"],
+  BANK_CHARGE: ["Bank charges", "BANK"],
+  INTERNAL_TRANSFER: ["Internal transfer", "INTERNAL"],
+  INTEREST_INCOME: ["Interest income", "BANK"],
+  INVESTOR_INVESTMENT: ["Investor investment", "INVESTOR"],
+  LOAN_DISBURSEMENT: ["Loan received", "BANK"],
+  LOAN_REPAYMENT: ["Loan principal repayment", "BANK"],
+  LOAN_EMI: ["Loan EMI", "BANK"],
+  LOAN_INTEREST: ["Loan interest expense", "BANK"],
+  OTHER_INCOME: ["Other income", "UNKNOWN"],
+  OTHER_EXPENSE: ["Other expense", "UNKNOWN"],
+};
+
+const PER_TRANSACTION = "__per_transaction__";
+
+function isBankDepositTransfer(item: FinanceTransaction) {
+  const description = item.description.toUpperCase().replace(/[^A-Z0-9]+/g, " ");
+  return /\b(FD MATURITY|FD PREMAT|FD PREMATURE|FIXED DEPOSIT MATURITY|MATURITY PROCEEDS|PREMAT PROCEEDS)\b/.test(description)
+    || (description.includes("SWEEP") && !description.includes("INTEREST"));
+}
+
+function unclassifiedCategory(item: FinanceTransaction) {
+  return item.direction === "CR" ? "Unclassified inflow" : "Unclassified outflow";
+}
+
+function syncBulkRuleOption(form: HTMLFormElement | null) {
+  if (!form) return;
+  const category = form.elements.namedItem("pl_category") as HTMLSelectElement;
+  const counterparty = form.elements.namedItem("counterparty_type") as HTMLSelectElement;
+  const saveRule = form.elements.namedItem("save_rule") as HTMLInputElement;
+  saveRule.disabled = category.value === PER_TRANSACTION || counterparty.value === PER_TRANSACTION;
+}
+
+function applyClassificationDefaults(event: ChangeEvent<HTMLSelectElement>, items: FinanceTransaction[]) {
+  const { form, value: group } = event.currentTarget;
+  const [first] = items;
+  if (!form || !first) return;
+  const defaults = CLASSIFICATION_DEFAULTS[group];
+  if (!defaults && group !== "UNCLASSIFIED") return;
+  const category = form.elements.namedItem("pl_category") as HTMLSelectElement;
+  const counterparty = form.elements.namedItem("counterparty_type") as HTMLSelectElement;
+  const internalTransfer = form.elements.namedItem("is_internal_transfer") as HTMLInputElement;
+  const [defaultCategory, defaultCounterparty] = defaults ?? [unclassifiedCategory(first), "UNKNOWN"];
+  category.value = group === "UNCLASSIFIED" && items.some((item) => item.direction !== first.direction)
+    ? PER_TRANSACTION : defaultCategory;
+  const firstIsDeposit = isBankDepositTransfer(first);
+  counterparty.value = group === "INTERNAL_TRANSFER"
+    ? (items.some((item) => isBankDepositTransfer(item) !== firstIsDeposit)
+      ? PER_TRANSACTION : firstIsDeposit ? "BANK" : "INTERNAL")
+    : defaultCounterparty;
+  internalTransfer.checked = group === "INTERNAL_TRANSFER";
+  if (items.length > 1) syncBulkRuleOption(form);
+}
 
 function normalizeRole(role?: string | null) {
   return String(role || "").toUpperCase().replace(/-/g, "_").trim();
@@ -130,6 +193,7 @@ function canAccessFinance(user?: UserProfile | null) {
 }
 
 function pretty(value?: string | null) {
+  if (value === "LOAN_EMI") return "Loan EMI";
   return String(value || "")
     .replace(/_/g, " ")
     .toLowerCase()
@@ -242,6 +306,7 @@ export default function FinancePage() {
         Number(dashboard.summary.tax_payments || 0) +
         Number(dashboard.summary.bank_charges || 0) +
         Number(dashboard.summary.loan_repayments || 0) +
+        Number(dashboard.summary.loan_emi || 0) +
         Number(dashboard.summary.loan_interest || 0)) /
       months;
     const projectedRevenue = monthlyRevenue * (1 + whatIf.revenueGrowth / 100);
@@ -382,13 +447,17 @@ export default function FinancePage() {
     event.preventDefault();
     if (!selectedTransactionIds.length) return;
     const form = new FormData(event.currentTarget);
+    const category = String(form.get("pl_category") || "Unclassified");
+    const counterparty = String(form.get("counterparty_type") || "UNKNOWN");
     try {
       const result = await bulkUpdateFinanceTransactionClassification({
         transaction_ids: selectedTransactionIds,
         cashflow_group: String(form.get("cashflow_group") || "UNCLASSIFIED"),
-        pl_category: String(form.get("pl_category") || "Unclassified"),
+        pl_category: category === PER_TRANSACTION ? "Unclassified" : category,
+        default_unclassified_category: category === PER_TRANSACTION,
         pl_subcategory: String(form.get("pl_subcategory") || "") || null,
-        counterparty_type: String(form.get("counterparty_type") || "UNKNOWN"),
+        counterparty_type: counterparty === PER_TRANSACTION ? "INTERNAL" : counterparty,
+        default_transfer_counterparty: counterparty === PER_TRANSACTION,
         counterparty_name: String(form.get("counterparty_name") || "") || null,
         is_internal_transfer: form.get("is_internal_transfer") === "on",
         notes: String(form.get("notes") || "") || null,
@@ -578,6 +647,7 @@ export default function FinancePage() {
       { label: "Investor Investment", value: summary.investor_investments, Icon: BanknoteArrowDown, cashflowGroup: "INVESTOR_INVESTMENT" },
       { label: "Loan Inflow", value: summary.loan_disbursements, Icon: BanknoteArrowDown, cashflowGroup: "LOAN_DISBURSEMENT" },
       { label: "Loan Repayment", value: summary.loan_repayments, Icon: BanknoteArrowUp, cashflowGroup: "LOAN_REPAYMENT" },
+      { label: "Loan EMI", value: summary.loan_emi ?? 0, Icon: BanknoteArrowUp, cashflowGroup: "LOAN_EMI" },
       { label: "Loan Interest", value: summary.loan_interest, Icon: BanknoteArrowUp, cashflowGroup: "LOAN_INTEREST" },
       { label: "Unclassified Inflow", value: summary.unclassified_inflow, Icon: BanknoteArrowDown, cashflowGroup: "UNCLASSIFIED", direction: "CR" },
       { label: "Unclassified Outflow", value: summary.unclassified_outflow, Icon: BanknoteArrowUp, cashflowGroup: "UNCLASSIFIED", direction: "DR" },
@@ -635,7 +705,7 @@ export default function FinancePage() {
                       <td>{money(item.salary_cost)}</td>
                       <td>{money(item.operating_expenses)}</td>
                       <td>{money(item.loan_disbursements)}</td>
-                      <td>{money(Number(item.loan_repayments || 0) + Number(item.loan_interest || 0))}</td>
+                      <td>{money(Number(item.loan_repayments || 0) + Number(item.loan_emi || 0) + Number(item.loan_interest || 0))}</td>
                       <td>{money(item.unclassified_total)}</td>
                       <td><strong>{money(trendNet)}</strong></td>
                     </tr>
@@ -694,7 +764,7 @@ export default function FinancePage() {
             <div>
               <h2>Earnings Before Income Tax</h2>
               <p className="muted">
-                {profitability.fy_label} / Customer payments - all pre-tax expenses.
+                {profitability.fy_label} / Customer payments - pre-tax expenses. Unsplit loan EMIs are excluded from expenses.
               </p>
             </div>
           </div>
@@ -1184,11 +1254,11 @@ export default function FinancePage() {
   function renderClassificationModal() {
     const item = selectedTransaction;
     if (!item) return null;
-    const categoryFallback = item.direction === "CR" ? "Unclassified inflow" : "Unclassified outflow";
-    const categoryOptions = optionsWithCurrent(plCategories, item.pl_category || categoryFallback);
+    const categoryFallback = unclassifiedCategory(item);
+    const categoryOptions = optionsWithCurrent([...new Set([...plCategories, ...DEFAULT_PL_CATEGORIES])], item.pl_category || categoryFallback);
     return (
       <div className="modal-backdrop" role="presentation">
-        <form className="modal" onSubmit={submitClassification}>
+        <form key={item.id} className="modal" onSubmit={submitClassification}>
           <div className="modal-header">
             <div>
               <h2>Classify Transaction</h2>
@@ -1206,7 +1276,7 @@ export default function FinancePage() {
             <div className="form-grid">
               <label>
                 Cashflow Group
-                <select name="cashflow_group" defaultValue={item.cashflow_group}>
+                <select name="cashflow_group" defaultValue={item.cashflow_group} onChange={(event) => applyClassificationDefaults(event, [item])}>
                   {optionsWithCurrent(cashflowGroups, item.cashflow_group).map((group) => (
                     <option key={group} value={group}>{pretty(group)}</option>
                   ))}
@@ -1263,8 +1333,8 @@ export default function FinancePage() {
   function renderBulkClassificationModal() {
     const seed = selectedTransactions[0];
     if (!selectedTransactionIds.length || !seed) return null;
-    const categoryFallback = seed.direction === "CR" ? "Unclassified inflow" : "Unclassified outflow";
-    const categoryOptions = optionsWithCurrent(plCategories, seed.pl_category || categoryFallback);
+    const categoryFallback = unclassifiedCategory(seed);
+    const categoryOptions = optionsWithCurrent([...new Set([...plCategories, ...DEFAULT_PL_CATEGORIES])], seed.pl_category || categoryFallback);
     const totalAmount = selectedTransactions.reduce((sum, item) => sum + Number(item.amount || 0), 0);
     return (
       <div className="modal-backdrop" role="presentation">
@@ -1286,7 +1356,7 @@ export default function FinancePage() {
             <div className="form-grid">
               <label>
                 Cashflow Group
-                <select name="cashflow_group" defaultValue={seed.cashflow_group}>
+                <select name="cashflow_group" defaultValue={seed.cashflow_group} onChange={(event) => applyClassificationDefaults(event, selectedTransactions)}>
                   {optionsWithCurrent(cashflowGroups, seed.cashflow_group).map((group) => (
                     <option key={group} value={group}>{pretty(group)}</option>
                   ))}
@@ -1294,7 +1364,8 @@ export default function FinancePage() {
               </label>
               <label>
                 P&L Category
-                <select name="pl_category" defaultValue={seed.pl_category || categoryFallback}>
+                <select name="pl_category" defaultValue={seed.pl_category || categoryFallback} onChange={(event) => syncBulkRuleOption(event.currentTarget.form)}>
+                  <option value={PER_TRANSACTION} hidden>Unclassified by transaction direction</option>
                   {categoryOptions.map((category) => <option key={category} value={category}>{category}</option>)}
                 </select>
               </label>
@@ -1304,7 +1375,8 @@ export default function FinancePage() {
               </label>
               <label>
                 Counterparty Type
-                <select name="counterparty_type" defaultValue={seed.counterparty_type || "UNKNOWN"}>
+                <select name="counterparty_type" defaultValue={seed.counterparty_type || "UNKNOWN"} onChange={(event) => syncBulkRuleOption(event.currentTarget.form)}>
+                  <option value={PER_TRANSACTION} hidden>Bank for FD transfers, Internal for others</option>
                   {COUNTERPARTY_TYPES.map((type) => <option key={type} value={type}>{pretty(type)}</option>)}
                 </select>
               </label>

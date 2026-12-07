@@ -172,6 +172,7 @@ export type FinanceSummary = {
   investor_investments: number;
   loan_disbursements: number;
   loan_repayments: number;
+  loan_emi?: number;
   loan_interest: number;
   unclassified_inflow: number;
   unclassified_outflow: number;
@@ -193,6 +194,7 @@ export type FinanceMonthly = {
   internal_transfer_outflow?: number;
   loan_disbursements: number;
   loan_repayments: number;
+  loan_emi?: number;
   loan_interest: number;
   unclassified_total: number;
 };
@@ -536,7 +538,12 @@ export async function updateFinanceTransactionClassification(
 }
 
 export async function bulkUpdateFinanceTransactionClassification(
-  payload: Partial<FinanceTransaction> & { transaction_ids: string[]; save_rule?: boolean }
+  payload: Partial<FinanceTransaction> & {
+    transaction_ids: string[];
+    save_rule?: boolean;
+    default_unclassified_category?: boolean;
+    default_transfer_counterparty?: boolean;
+  }
 ) {
   return request<{ items: FinanceTransaction[]; total: number }>("/pgvector/finance/transactions/classification/bulk", {
     method: "PATCH",
