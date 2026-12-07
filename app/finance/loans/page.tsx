@@ -6,7 +6,8 @@ import InternalShell from "@/components/InternalShell";
 import {
   createFinanceLoan, downloadFinanceLoanDocument, getProfile, linkFinanceLoanPayment,
   listFinanceLoans, listFinanceTransactions, unlinkFinanceLoanPayment, uploadFinanceLoanDocument,
-  type FinanceLoan, type FinanceTransaction, type UserProfile
+  saveFinanceLoanSplit, dismissFinanceLoanReview,
+  type FinanceLoan, type FinanceLoanReview, type FinanceTransaction, type UserProfile
 } from "@/lib/api";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -17,6 +18,10 @@ const financeAccess = (user: UserProfile) => [user.role, ...(user.roles || [])]
 export default function LoansPage() {
   const [user, setUser] = useState<UserProfile>();
   const [loans, setLoans] = useState<FinanceLoan[]>([]);
+  const [reviews, setReviews] = useState<FinanceLoanReview[]>([]);
+  const [review, setReview] = useState<FinanceLoanReview>();
+  const [reviewLoan, setReviewLoan] = useState("");
+  const [splitLoan, setSplitLoan] = useState<FinanceLoan>();
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,7 +32,9 @@ export default function LoansPage() {
   const candidate = candidates.find((item) => item.id === transactionId);
 
   async function refresh() {
-    setLoans((await listFinanceLoans()).items);
+    const register = await listFinanceLoans();
+    setLoans(register.items);
+    setReviews(register.reviews ?? []);
     setReady(true);
   }
 
@@ -176,10 +183,68 @@ export default function LoansPage() {
                 <button className="btn secondary" type="submit" disabled={busy}><Upload size={15} /> Upload PDF</button>
               </form>
               <button className="btn secondary" type="button" disabled={busy} onClick={() => void chooseLoan(loan)}><Link2 size={15} /> Link Debit</button>
+              {loan.repayment_type === "EMI" && loan.match_amount != null && <button className="btn secondary" type="button" disabled={busy} onClick={() => setSplitLoan(loan)}>Approve Monthly Split</button>}
             </td>
           </tr>)}</tbody>
         </table></div>}
       </section>}
+      {ready && <section className="panel">
+        <h2>Loan Matches to Review</h2>
+        {reviews.length === 0 ? <p>No loan matches to review.</p> : <div className="table-wrap"><table>
+          <thead><tr><th>Date</th><th>Bank Debit</th><th>Amount</th><th>Review Reason</th><th>Action</th></tr></thead>
+          <tbody>{reviews.map((item) => <tr key={item.transaction_id}>
+            <td>{item.payment_date}</td><td>{item.description}</td><td>{money(item.amount)}</td><td>{item.reason}</td>
+            <td><button className="btn secondary" type="button" disabled={busy} onClick={() => {
+              setReview(item);
+              setReviewLoan(item.loan_id ?? "");
+            }}>Review</button></td>
+          </tr>)}</tbody>
+        </table></div>}
+      </section>}
+      {review && <form className="panel" onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void mutate(async () => {
+          await linkFinanceLoanPayment(reviewLoan, review.transaction_id, String(form.get("interest") ?? "").trim() || null);
+          setReview(undefined);
+        });
+      }}>
+        <h2>Review Debit · {money(review.amount)}</h2>
+        <div className="form-grid">
+          <label>Loan<select required value={reviewLoan} onChange={(event) => setReviewLoan(event.target.value)}>
+            <option value="">Select a loan</option>
+            {loans.map((loan) => <option key={loan.id} value={loan.id}>{loan.lender}</option>)}
+          </select></label>
+          {loans.find((loan) => loan.id === reviewLoan)?.repayment_type === "EMI" &&
+            <label>Verified interest (INR)<input name="interest" type="number" min="0" max={review.amount} step="0.01" required /></label>}
+        </div>
+        <div className="button-row">
+          <button className="btn primary" type="submit" disabled={busy}>Confirm Payment</button>
+          <button className="btn secondary" type="button" disabled={busy} onClick={() => void mutate(async () => {
+            await dismissFinanceLoanReview(review.transaction_id);
+            setReview(undefined);
+          })}>Dismiss Match</button>
+          <button className="btn secondary" type="button" onClick={() => setReview(undefined)}>Cancel</button>
+        </div>
+      </form>}
+      {splitLoan && <form className="panel" onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void mutate(async () => {
+          await saveFinanceLoanSplit(splitLoan.id, String(form.get("month")), String(form.get("interest")));
+          setSplitLoan(undefined);
+        });
+      }}>
+        <h2>Approve Monthly Split · {splitLoan.lender}</h2>
+        <div className="form-grid">
+          <label>Payment month<input name="month" type="month" required /></label>
+          <label>Scheduled interest (INR)<input name="interest" type="number" min="0" max={splitLoan.match_amount ?? undefined} step="0.01" required /></label>
+        </div>
+        <div className="button-row">
+          <button className="btn primary" type="submit" disabled={busy}>Save Split</button>
+          <button className="btn secondary" type="button" onClick={() => setSplitLoan(undefined)}>Cancel</button>
+        </div>
+      </form>}
       {loans.some((loan) => loan.payments.length > 0) && <section className="panel">
         <h2>Linked Payments</h2>
         <div className="table-wrap"><table>

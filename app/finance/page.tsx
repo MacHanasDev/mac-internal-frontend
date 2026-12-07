@@ -771,7 +771,7 @@ export default function FinancePage() {
             <div>
               <h2>Earnings Before Income Tax</h2>
               <p className="muted">
-                {profitability.fy_label} / Pre-tax expenses include recorded EMI interest. Unsplit EMIs are excluded.
+                {profitability.fy_label} / Linked loan payments contribute interest only. Pending loan matches and unsplit EMIs are excluded from expenses.
               </p>
             </div>
           </div>

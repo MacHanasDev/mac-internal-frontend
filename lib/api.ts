@@ -508,6 +508,7 @@ export type FinanceLoan = {
   prepaid_interest: number;
   upfront_fees: number;
   review_note: string | null;
+  match_amount: number | null;
   outstanding: number;
   principal_paid: number;
   interest_paid: number;
@@ -519,8 +520,27 @@ export type FinanceLoan = {
 
 const loansPath = "/pgvector/finance/loans";
 
+export type FinanceLoanReview = {
+  transaction_id: string;
+  loan_id: string | null;
+  reason: string;
+  payment_date: string;
+  description: string;
+  amount: number;
+};
+
 export function listFinanceLoans() {
-  return request<{ items: FinanceLoan[] }>(loansPath);
+  return request<{ items: FinanceLoan[]; reviews: FinanceLoanReview[] }>(loansPath);
+}
+
+export function saveFinanceLoanSplit(loanId: string, month: string, interest: string) {
+  return request(`${loansPath}/${loanId}/installment-split`, {
+    method: "PUT", body: JSON.stringify({ payment_month: `${month}-01`, interest_amount: interest })
+  });
+}
+
+export function dismissFinanceLoanReview(transactionId: string) {
+  return request(`${loansPath}/review/${transactionId}`, { method: "DELETE" });
 }
 
 export function createFinanceLoan(values: Record<string, FormDataEntryValue | null>) {
