@@ -81,6 +81,7 @@ const EMPTY_DASHBOARD: FinanceDashboard = {
 const DEFAULT_CASHFLOW_GROUPS = [
   "CUSTOMER_RECEIPT",
   "SUPPLIER_PAYMENT",
+  "VENDOR_REFUND",
   "SALARY",
   "OPERATING_EXPENSE",
   "TAX",
@@ -101,6 +102,7 @@ const COUNTERPARTY_TYPES = ["CUSTOMER", "SUPPLIER", "EMPLOYEE", "BANK", "GOVERNM
 const DEFAULT_PL_CATEGORIES = [
   "Customer receipts",
   "Goods purchase",
+  "Vendor Refund",
   "Salary cost",
   "Travel and conveyance",
   "Operating expense",
@@ -660,14 +662,14 @@ export default function FinancePage() {
             <div>
               <h2>Operation Margin</h2>
               <p className="muted">
-                {profitability.fy_label} / Customer payments - goods purchased.
+                {profitability.fy_label} / Customer payments - net goods purchased.
               </p>
             </div>
           </div>
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Period</th><th>Customer Payments</th><th>Goods Purchased</th><th>Margin</th><th>Margin %</th></tr>
+                <tr><th>Period</th><th>Customer Payments</th><th>Net Goods Purchased</th><th>Margin</th><th>Margin %</th></tr>
               </thead>
               <tbody>
                 {rows.map((item) => (
