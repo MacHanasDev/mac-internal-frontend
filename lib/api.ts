@@ -512,6 +512,9 @@ export type FinanceLoan = {
   outstanding: number;
   principal_paid: number;
   interest_paid: number;
+  opening_principal_paid?: number;
+  opening_interest_paid?: number;
+  opening_payments?: { transaction_id: string; payment_date: string; cash_amount: number; principal_amount: number; interest_amount: number; description: string }[];
   cash_paid: number;
   payment_count: number;
   documents: { id: string; filename: string }[];
@@ -532,6 +535,7 @@ export type FinanceLoanReview = {
 export type FinanceLoanDraft = {
   loan_id: string;
   lender: string;
+  repayment_type?: FinanceLoan["repayment_type"];
   opening_date: string;
   payment_month: string;
   principal_amount: number;

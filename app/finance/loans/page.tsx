@@ -28,6 +28,8 @@ export default function LoansPage() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<"register" | "drafts">("register");
+  const [paidDetail, setPaidDetail] = useState<"principal" | "interest">();
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<FinanceLoan>();
   const [candidates, setCandidates] = useState<FinanceTransaction[]>([]);
@@ -129,27 +131,72 @@ export default function LoansPage() {
 
   const totals = [
     ["Tracked principal outstanding", loans.reduce((sum, loan) => sum + loan.outstanding, 0)],
-    ["Principal repaid", loans.reduce((sum, loan) => sum + loan.principal_paid, 0)],
-    ["Interest paid on linked debits", loans.reduce((sum, loan) => sum + loan.interest_paid, 0)],
-    ["Linked cash outflow", loans.reduce((sum, loan) => sum + loan.cash_paid, 0)]
+    ["Principal repaid", loans.reduce((sum, loan) => sum + loan.principal_paid + (loan.opening_principal_paid ?? 0), 0), "principal"],
+    ["Interest paid", loans.reduce((sum, loan) => sum + loan.interest_paid + (loan.opening_interest_paid ?? 0), 0), "interest"],
+    ["Loan cash outflow", loans.reduce((sum, loan) => sum + loan.cash_paid + (loan.opening_principal_paid ?? 0) + (loan.opening_interest_paid ?? 0), 0)]
   ] as const;
+  const showRegister = tab === "register";
 
   return (
     <InternalShell user={user} active="loans">
       <header className="topbar">
         <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Loans</h1></div>
-        <button className="btn primary" type="button" disabled={!ready || busy} onClick={() => setEditing(!editing)}>
+        {showRegister && <button className="btn primary" type="button" disabled={!ready || busy} onClick={() => setEditing(!editing)}>
           {editing ? <X size={16} /> : <Plus size={16} />} {editing ? "Cancel" : "Add Loan"}
-        </button>
+        </button>}
       </header>
+      <div className="view-tabs" role="group" aria-label="Loans views">
+        <button className={`tab-button ${showRegister ? "active" : ""}`} type="button" aria-pressed={showRegister}
+          onClick={() => setTab("register")}>Loan Register</button>
+        <button className={`tab-button ${!showRegister ? "active" : ""}`} type="button" aria-pressed={!showRegister}
+          onClick={() => setTab("drafts")}>Document Schedule Drafts</button>
+      </div>
       {error && <div className="banner error" role="alert">{error}</div>}
       {!ready && !error && <p>Loading loans...</p>}
-      {ready && loans.length > 0 && <section className="metrics-grid">
-        {totals.map(([label, value]) => <article key={label} className="metric-card">
+      {showRegister && ready && loans.length > 0 && <section className="metrics-grid">
+        {totals.map(([label, value, detail]) => detail ? (
+          <button key={label} className="metric-card metric-action" type="button" aria-expanded={paidDetail === detail}
+            aria-controls="loan-paid-breakdown"
+            onClick={() => setPaidDetail(paidDetail === detail ? undefined : detail)}>
+            <div className="metric-label">{label}</div><div className="metric-value">{money(value)}</div>
+          </button>
+        ) : <article key={label} className="metric-card">
           <div className="metric-label">{label}</div><div className="metric-value">{money(value)}</div>
         </article>)}
       </section>}
-      {editing && <form className="panel" onSubmit={addLoan}>
+      {showRegister && paidDetail && <section className="panel" id="loan-paid-breakdown">
+        <div className="panel-header">
+          <h2>{paidDetail === "principal" ? "Principal Repaid" : "Interest Paid"} by Loan</h2>
+          <button className="icon-btn" type="button" aria-label="Close breakdown" onClick={() => setPaidDetail(undefined)}><X size={16} /></button>
+        </div>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Lender</th><th>Through Opening Date</th><th>Later Linked Debits</th><th>Total Paid</th>
+            {paidDetail === "interest" && <><th>Prepaid Interest</th><th>Upfront Fees</th></>}
+          </tr></thead>
+          <tbody>{loans.map((loan) => {
+            const principal = paidDetail === "principal";
+            const opening = (principal ? loan.opening_principal_paid : loan.opening_interest_paid) ?? 0;
+            const linked = principal ? loan.principal_paid : loan.interest_paid;
+            return <tr key={loan.id}>
+              <td>{loan.lender}<div className="small muted">{loan.opening_date}</div></td>
+              <td>{money(opening)}</td><td>{money(linked)}</td><td><strong>{money(opening + linked)}</strong></td>
+              {!principal && <><td>{money(loan.prepaid_interest)}</td><td>{money(loan.upfront_fees)}</td></>}
+            </tr>;
+          })}</tbody>
+        </table></div>
+        <h3>Bank Debits Through Opening Date</h3>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Lender</th><th>Date</th><th>Bank Debit</th><th>Cash Outflow</th><th>Principal</th><th>Interest</th></tr></thead>
+          <tbody>{loans.flatMap((loan) => (loan.opening_payments ?? []).map((payment) => (
+            <tr key={payment.transaction_id}>
+              <td>{loan.lender}</td><td>{payment.payment_date}</td><td>{payment.description}</td>
+              <td>{money(payment.cash_amount)}</td><td>{money(payment.principal_amount)}</td>
+              <td>{money(payment.interest_amount)}{loan.repayment_type === "EMI" && <div className="small muted">Schedule-based split</div>}</td>
+            </tr>
+          )))}</tbody>
+        </table></div>
+      </section>}
+      {showRegister && editing && <form className="panel" onSubmit={addLoan}>
         <h2>Add Loan</h2>
         <div className="form-grid">
           <label>Lender<input name="lender" maxLength={160} required /></label>
@@ -162,7 +209,7 @@ export default function LoansPage() {
         </div>
         <button className="btn primary" type="submit" disabled={busy}>Save Loan</button>
       </form>}
-      {ready && <section className="panel">
+      {showRegister && ready && <section className="panel">
         <h2>Loan Register</h2>
         <p className="muted">Balances use the recorded opening principal and linked bank debits. They may differ from lender statements.</p>
         {loans.length === 0 ? <p>No loans recorded.</p> : <div className="table-wrap"><table>
@@ -174,11 +221,12 @@ export default function LoansPage() {
                 <p className="small muted">{loan.review_note}</p>
               </details>}
             </td>
-            <td>{money(loan.opening_principal)}</td><td>{money(loan.principal_paid)}</td><td>{money(loan.interest_paid)}
+            <td>{money(loan.opening_principal)}</td><td>{money(loan.principal_paid + (loan.opening_principal_paid ?? 0))}</td>
+            <td>{money(loan.interest_paid + (loan.opening_interest_paid ?? 0))}
               {loan.prepaid_interest > 0 && <div className="small muted">Prepaid {money(loan.prepaid_interest)}</div>}
               {loan.upfront_fees > 0 && <div className="small muted">Upfront fees {money(loan.upfront_fees)}</div>}
             </td>
-            <td><strong>{money(loan.outstanding)}</strong><div className="small muted">{loan.payment_count} linked debits</div></td>
+            <td><strong>{money(loan.outstanding)}</strong><div className="small muted">{loan.payment_count + (loan.opening_payments?.length ?? 0)} bank debits</div></td>
             <td>
               {loan.document_url && <a className="btn secondary" href={loan.document_url} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Drive</a>}
               {loan.documents.map((doc) => <button className="btn secondary" type="button" key={doc.id} onClick={() => void download(doc.id, doc.filename)}><Download size={15} /> {doc.filename}</button>)}
@@ -195,8 +243,9 @@ export default function LoansPage() {
           </tr>)}</tbody>
         </table></div>}
       </section>}
-      {drafts.length > 0 && <section className="panel">
+      {!showRegister && ready && <section className="panel">
         <h2>Document Schedule Drafts</h2>
+        {drafts.length === 0 ? <p>No document schedule drafts.</p> : <>
         <label>Lender <select value={draftLender} onChange={(event) => setDraftLender(event.target.value)}>
           <option value="">All lenders</option>
           {[...new Set(drafts.map((draft) => draft.lender))].map((lender) => <option key={lender}>{lender}</option>)}
@@ -208,7 +257,9 @@ export default function LoansPage() {
             const splitDiffers = Math.round((draft.principal_amount + draft.interest_amount - draft.installment_amount) * 100) !== 0;
             const bankDiffers = draft.bank_amount !== null && draft.bank_amount !== draft.installment_amount;
             const needsReview = draft.illustrative || splitDiffers || bankDiffers || draft.debit_count > 1;
-            const historical = draft.payment_month <= draft.opening_date.slice(0, 7) + "-01";
+            const historical = draft.payment_month < draft.opening_date.slice(0, 7) + "-01"
+              || (draft.repayment_type !== "PRINCIPAL_ONLY" && draft.payment_month === draft.opening_date.slice(0, 7) + "-01");
+            const principalOnly = draft.repayment_type === "PRINCIPAL_ONLY";
             return <tr key={`${draft.loan_id}-${draft.payment_month}`}>
               <td>{draft.lender}<div className="small muted">{draft.payment_month.slice(0, 7)}</div></td>
               <td>{money(draft.principal_amount)}</td><td>{money(draft.interest_amount)}</td><td>{money(draft.installment_amount)}</td>
@@ -219,16 +270,18 @@ export default function LoansPage() {
                 {bankDiffers && <div className="small muted">Bank difference {money(draft.bank_amount! - draft.installment_amount)}</div>}
                 {draft.debit_count > 1 && <div className="small muted">Multiple bank debits</div>}
                 {historical && <div className="small muted">Opening balance period</div>}
+                {principalOnly && <div className="small muted">Principal-only NACH</div>}
               </td>
-              <td>{!historical && loan && <button className="btn secondary" type="button" disabled={busy} onClick={() => {
+              <td>{!historical && loan?.repayment_type === "EMI" && <button className="btn secondary" type="button" disabled={busy} onClick={() => {
                 setSplitDraft(draft);
                 setSplitLoan(loan);
               }}>Review Split</button>}</td>
             </tr>;
           })}</tbody>
         </table></div>
+        </>}
       </section>}
-      {ready && <section className="panel">
+      {showRegister && ready && <section className="panel">
         <h2>Loan Matches to Review</h2>
         {reviews.length === 0 ? <p>No loan matches to review.</p> : <div className="table-wrap"><table>
           <thead><tr><th>Date</th><th>Bank Debit</th><th>Amount</th><th>Review Reason</th><th>Action</th></tr></thead>
@@ -241,7 +294,7 @@ export default function LoansPage() {
           </tr>)}</tbody>
         </table></div>}
       </section>}
-      {review && <form className="panel" onSubmit={(event) => {
+      {showRegister && review && <form className="panel" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         void mutate(async () => {
@@ -267,7 +320,7 @@ export default function LoansPage() {
           <button className="btn secondary" type="button" onClick={() => setReview(undefined)}>Cancel</button>
         </div>
       </form>}
-      {splitLoan && <form key={`${splitLoan.id}-${splitDraft?.payment_month ?? "manual"}`} className="panel" onSubmit={(event) => {
+      {splitLoan && showRegister === !splitDraft && <form key={`${splitLoan.id}-${splitDraft?.payment_month ?? "manual"}`} className="panel" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         void mutate(async () => {
@@ -286,7 +339,7 @@ export default function LoansPage() {
           <button className="btn secondary" type="button" onClick={() => setSplitLoan(undefined)}>Cancel</button>
         </div>
       </form>}
-      {loans.some((loan) => loan.payments.length > 0) && <section className="panel">
+      {showRegister && loans.some((loan) => loan.payments.length > 0) && <section className="panel">
         <h2>Linked Payments</h2>
         <div className="table-wrap"><table>
           <thead><tr><th>Lender</th><th>Date</th><th>Cash outflow</th><th>Principal</th><th>Interest</th><th>Action</th></tr></thead>
@@ -300,7 +353,7 @@ export default function LoansPage() {
           </tr>))}</tbody>
         </table></div>
       </section>}
-      {selected && <form className="panel" onSubmit={(event) => {
+      {showRegister && selected && <form className="panel" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         void mutate(async () => {
