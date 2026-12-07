@@ -395,8 +395,13 @@ async function request<T>(path: string, options: RequestInit = {}, retryAuth = t
       await refreshAccessToken();
       return request<T>(path, options, false);
     }
-    const detail = payload?.detail || payload?.message || `Request failed ${response.status}`;
-    throw new Error(String(detail));
+    const detail = payload?.detail ?? payload?.message;
+    const validationMessage = Array.isArray(detail) ? detail.map((issue) => {
+      if (!issue || typeof issue.msg !== "string") return "";
+      const field = Array.isArray(issue.loc) ? issue.loc.filter((part: unknown) => part !== "body").join(".") : "";
+      return field ? `${field}: ${issue.msg}` : issue.msg;
+    }).filter(Boolean).join("; ") : "";
+    throw new Error((typeof detail === "string" && detail) || validationMessage || `Request failed ${response.status}`);
   }
   return payload as T;
 }
@@ -558,11 +563,15 @@ export type FounderLoanRepaymentCandidate = {
 const founderLoansPath = "/pgvector/finance/founder-loans";
 
 export function listFounderLoans() {
-  return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[]; as_of: string }>(founderLoansPath);
+  return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[]; as_of: string }>(
+    `${founderLoansPath}?cache_bust=1`, { cache: "no-store" },
+  );
 }
 
 export function listFounderLoanRepaymentCandidates(id: string) {
-  return request<{ items: FounderLoanRepaymentCandidate[] }>(`${founderLoansPath}/${id}/repayment-candidates`);
+  return request<{ items: FounderLoanRepaymentCandidate[] }>(
+    `${founderLoansPath}/${id}/repayment-candidates?cache_bust=1`, { cache: "no-store" },
+  );
 }
 
 export type FounderRepaymentAllocation = { loan_id: string; principal_amount: string; interest_amount: string };
