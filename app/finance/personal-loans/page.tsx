@@ -1,12 +1,17 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
+import { Link2, Pencil, Plus, RefreshCw, Save, Unlink, X } from "lucide-react";
 import InternalShell from "@/components/InternalShell";
-import { createFounderLoan, getProfile, listFounderLoans, updateFounderLoanRate, type UserProfile } from "@/lib/api";
+import {
+  createFounderLoan, getProfile, linkFounderLoanRepayment, listFounderLoanRepaymentCandidates,
+  listFounderLoans, unlinkFounderLoanRepayment, updateFounderLoanRate,
+  type FounderLoan, type FounderLoanRepaymentCandidate, type UserProfile
+} from "@/lib/api";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 const money = (amount: number) => currency.format(amount);
+const balanceMoney = (amount: number | null) => amount === null ? "Rate pending" : money(amount);
 const DEFAULT_ANNUAL_RATE = 7;
 const financeAccess = (user: UserProfile) => [user.role, ...(user.roles || [])]
   .some((role) => ["SUPERADMIN", "FIN_ACCOUNTS"].includes(String(role || "").trim().toUpperCase().replace(/-/g, "_")));
@@ -20,7 +25,13 @@ export default function PersonalLoansPage() {
   const [adding, setAdding] = useState(false);
   const [editingRateId, setEditingRateId] = useState<string>();
   const [creditId, setCreditId] = useState("");
+  const [repaymentLoanId, setRepaymentLoanId] = useState<string>();
+  const [debits, setDebits] = useState<FounderLoanRepaymentCandidate[]>([]);
+  const [debitId, setDebitId] = useState("");
+  const [interest, setInterest] = useState("");
   const selected = register?.available_credits.find((credit) => credit.bank_transaction_id === creditId);
+  const repaymentLoan = register?.items.find((loan) => loan.id === repaymentLoanId);
+  const debit = debits.find((item) => item.transaction_id === debitId);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +54,7 @@ export default function PersonalLoansPage() {
       const latest = await listFounderLoans();
       setRegister(latest);
       setCreditId((current) => latest.available_credits.some((credit) => credit.bank_transaction_id === current) ? current : "");
+      if (repaymentLoanId) await loadDebits(repaymentLoanId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not refresh personal loans.");
     } finally {
@@ -81,17 +93,56 @@ export default function PersonalLoansPage() {
     setBusy(true);
     setError("");
     try {
-      const saved = await updateFounderLoanRate(id, rate);
-      setRegister((current) => current && ({
-        ...current,
-        items: current.items.map((loan) => loan.id === id ? { ...loan, ...saved } : loan)
-      }));
+      await updateFounderLoanRate(id, rate);
       setEditingRateId(undefined);
+      setRegister(await listFounderLoans());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the annual rate.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function loadDebits(id: string) {
+    setDebitId("");
+    setInterest("");
+    setDebits([]);
+    setDebits((await listFounderLoanRepaymentCandidates(id)).items);
+  }
+
+  async function openRepayment(id: string) {
+    setRepaymentLoanId(id);
+    setBusy(true);
+    setError("");
+    try {
+      await loadDebits(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load loan debits.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeRepayment(action: () => Promise<unknown>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      setRepaymentLoanId(undefined);
+      setRegister(await listFounderLoans());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update the repayment.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const lenderLoans = new Map<string, FounderLoan[]>();
+  for (const loan of register?.items ?? []) {
+    const key = loan.lender.trim().toLowerCase();
+    const group = lenderLoans.get(key) ?? [];
+    group.push(loan);
+    lenderLoans.set(key, group);
   }
 
   if (!user) return <main className="main">{error ? <div role="alert">{error} <a href="/login">Sign in</a></div> : "Loading personal loans..."}</main>;
@@ -118,6 +169,24 @@ export default function PersonalLoansPage() {
           <div className="metric-value">{money(register.items.reduce((sum, loan) => sum + loan.amount, 0))}</div></article>
         <article className="metric-card"><div className="metric-label">Recorded Loans</div><div className="metric-value">{register.items.length}</div></article>
       </section>}
+      {register?.items.length ? <section className="panel">
+        <h2>Lender Balances</h2>
+        <p className="muted">As of {register.as_of}. Simple interest on outstanding principal, using actual days / 365.</p>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Lender Name</th><th>Principal Repaid</th><th>Interest Accrued</th><th>Interest Paid</th><th>Principal Outstanding</th><th>Interest Outstanding</th><th>Total Outstanding</th></tr></thead>
+          <tbody>{[...lenderLoans.entries()].map(([key, loans]) => {
+            const sum = (field: "principal_repaid" | "interest_accrued" | "interest_paid" | "principal_outstanding" | "interest_outstanding" | "total_outstanding") =>
+              loans.reduce((total, loan) => total + (loan[field] ?? 0), 0);
+            const pending = loans.some((loan) => loan.interest_accrued === null);
+            return <tr key={key}>
+              <td>{loans[0].lender}</td><td>{money(sum("principal_repaid"))}</td>
+              <td>{balanceMoney(pending ? null : sum("interest_accrued"))}</td><td>{money(sum("interest_paid"))}</td>
+              <td>{money(sum("principal_outstanding"))}</td><td>{balanceMoney(pending ? null : sum("interest_outstanding"))}</td>
+              <td><strong>{balanceMoney(pending ? null : sum("total_outstanding"))}</strong></td>
+            </tr>;
+          })}</tbody>
+        </table></div>
+      </section> : null}
       {adding && register && <form className="panel" onSubmit={save}>
         <h2>Add Personal Loan</h2>
         <div className="form-grid">
@@ -135,7 +204,7 @@ export default function PersonalLoansPage() {
       {register && <section className="panel">
         <h2>Personal Loan Register</h2>
         {!register.items.length ? <p>No personal loans recorded.</p> : <div className="table-wrap"><table>
-          <thead><tr><th>Lender Name</th><th>Date Received</th><th>Principal Received</th><th>Annual Rate</th><th>Bank Credit</th><th>Notes</th></tr></thead>
+          <thead><tr><th>Lender Name</th><th>Date Received</th><th>Principal Received</th><th>Annual Rate</th><th>Bank Credit</th><th>Notes</th><th>Repayment</th></tr></thead>
           <tbody>{register.items.map((loan) => <tr key={loan.id}>
             <td><strong>{loan.lender}</strong></td><td>{loan.received_on}</td><td>{money(loan.amount)}</td>
             <td>{editingRateId === loan.id ? (
@@ -154,8 +223,53 @@ export default function PersonalLoansPage() {
                   title="Edit annual rate" disabled={busy} onClick={() => setEditingRateId(loan.id)}><Pencil size={16} /></button>
               </div>
             )}</td><td>{loan.description}</td><td>{loan.notes || "-"}</td>
+            <td><button className="btn secondary" type="button" disabled={busy} onClick={() => void openRepayment(loan.id)}>
+              <Link2 size={16} /> Link Repayment
+            </button></td>
           </tr>)}</tbody>
         </table></div>}
+      </section>}
+      {repaymentLoan && <form className="panel" onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !debit) return;
+        void changeRepayment(() => linkFounderLoanRepayment(repaymentLoan.id, debit.transaction_id, interest));
+      }}>
+        <h2>Link Repayment · {repaymentLoan.lender}</h2>
+        <p className="muted">{repaymentLoan.received_on} · {money(repaymentLoan.amount)} original principal</p>
+        <div className="form-grid">
+          <label className="full">Bank Debit<select required value={debitId} disabled={busy} onChange={(event) => {
+            const id = event.target.value;
+            const next = debits.find((item) => item.transaction_id === id);
+            setDebitId(id);
+            setInterest(!next ? "" : next.cashflow_group === "LOAN_INTEREST" ? String(next.amount) : String(next.loan_emi_interest_amount ?? ""));
+          }}>
+            <option value="">{busy ? "Loading..." : debits.length ? "Select a bank debit" : "No eligible loan debits"}</option>
+            {debits.map((item) => <option key={item.transaction_id} value={item.transaction_id}>{item.paid_on} · {money(item.amount)} · {item.description}</option>)}
+          </select></label>
+          {debit && <>
+            <label>Interest Paid (INR)<input type="number" min="0" max={debit.amount} step="0.01" required
+              readOnly={debit.cashflow_group === "LOAN_INTEREST"} value={interest} onChange={(event) => setInterest(event.target.value)} /></label>
+            <label>Principal Repaid<output>{interest === "" || Number(interest) > debit.amount ? "-" : money(debit.amount - Number(interest))}</output></label>
+          </>}
+        </div>
+        <div className="button-row">
+          <button className="btn primary" type="submit" disabled={busy || !debit}>Link Debit</button>
+          <button className="btn secondary" type="button" disabled={busy} onClick={() => setRepaymentLoanId(undefined)}>Cancel</button>
+        </div>
+      </form>}
+      {register?.items.some((loan) => loan.repayments.length > 0) && <section className="panel">
+        <h2>Linked Repayments</h2>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Lender / Loan Date</th><th>Paid On</th><th>Bank Debit</th><th>Principal</th><th>Interest</th><th>Action</th></tr></thead>
+          <tbody>{register.items.flatMap((loan) => loan.repayments.map((payment) => <tr key={payment.transaction_id}>
+            <td>{loan.lender} · {loan.received_on}</td><td>{payment.paid_on}</td><td>{payment.description}</td>
+            <td>{money(payment.principal_amount)}</td><td>{money(payment.interest_amount)}</td>
+            <td><button className="btn secondary" type="button" disabled={busy}
+              onClick={() => void changeRepayment(() => unlinkFounderLoanRepayment(loan.id, payment.transaction_id))}>
+              <Unlink size={16} /> Unlink
+            </button></td>
+          </tr>))}</tbody>
+        </table></div>
       </section>}
     </InternalShell>
   );

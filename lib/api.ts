@@ -537,12 +537,42 @@ export type FounderLoan = FounderLoanCredit & {
   lender: string;
   annual_interest_rate: number | null;
   notes: string | null;
+  principal_repaid: number;
+  principal_outstanding: number;
+  interest_accrued: number | null;
+  interest_paid: number;
+  interest_outstanding: number | null;
+  total_outstanding: number | null;
+  repayments: { transaction_id: string; paid_on: string; description: string; principal_amount: number; interest_amount: number }[];
+};
+
+export type FounderLoanRepaymentCandidate = {
+  transaction_id: string;
+  paid_on: string;
+  amount: number;
+  description: string;
+  cashflow_group: string;
+  loan_emi_interest_amount: number | null;
 };
 
 const founderLoansPath = "/pgvector/finance/founder-loans";
 
 export function listFounderLoans() {
-  return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[] }>(founderLoansPath);
+  return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[]; as_of: string }>(founderLoansPath);
+}
+
+export function listFounderLoanRepaymentCandidates(id: string) {
+  return request<{ items: FounderLoanRepaymentCandidate[] }>(`${founderLoansPath}/${id}/repayment-candidates`);
+}
+
+export function linkFounderLoanRepayment(id: string, transactionId: string, interestAmount: string) {
+  return request<{ linked: boolean }>(`${founderLoansPath}/${id}/repayments`, {
+    method: "POST", body: JSON.stringify({ transaction_id: transactionId, interest_amount: interestAmount })
+  });
+}
+
+export function unlinkFounderLoanRepayment(id: string, transactionId: string) {
+  return request<unknown>(`${founderLoansPath}/${id}/repayments/${transactionId}`, { method: "DELETE" });
 }
 
 export function updateFounderLoanRate(id: string, annualInterestRate: string) {
