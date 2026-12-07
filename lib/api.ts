@@ -545,6 +545,13 @@ export function listFounderLoans() {
   return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[] }>(founderLoansPath);
 }
 
+export function updateFounderLoanRate(id: string, annualInterestRate: string) {
+  return request<{ annual_interest_rate: number }>(`${founderLoansPath}/${id}/rate`, {
+    method: "PATCH",
+    body: JSON.stringify({ annual_interest_rate: annualInterestRate })
+  });
+}
+
 export function createFounderLoan(values: { lender: string; bank_transaction_id: string; annual_interest_rate: string; notes: string }) {
   return request<{ id: string }>(founderLoansPath, { method: "POST", body: JSON.stringify(values) });
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { Download, ExternalLink, Link2, Plus, Upload, X } from "lucide-react";
+import { Download, ExternalLink, Link2, Plus, RefreshCw, Upload, X } from "lucide-react";
 import InternalShell from "@/components/InternalShell";
 import {
   createFinanceLoan, downloadFinanceLoanDocument, getProfile, linkFinanceLoanPayment,
@@ -28,6 +28,7 @@ export default function LoansPage() {
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"register" | "drafts">("register");
   const [paidDetail, setPaidDetail] = useState<"principal" | "interest">();
   const [editing, setEditing] = useState(false);
@@ -42,6 +43,21 @@ export default function LoansPage() {
     setReviews(register.reviews ?? []);
     setDrafts(register.schedule_drafts ?? []);
     setReady(true);
+  }
+
+  async function refreshRegister() {
+    setRefreshing(true);
+    setBusy(true);
+    setError("");
+    try {
+      await refresh();
+      setSelected(undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not refresh institutional loans.");
+    } finally {
+      setRefreshing(false);
+      setBusy(false);
+    }
   }
 
   useEffect(() => {
@@ -130,6 +146,7 @@ export default function LoansPage() {
   if (!financeAccess(user)) return <InternalShell user={user} active="loans"><h1>Financial access restricted</h1></InternalShell>;
 
   const totals = [
+    ["Total Loan Availed", loans.reduce((sum, loan) => sum + loan.opening_principal + (loan.opening_principal_paid ?? 0), 0)],
     ["Tracked principal outstanding", loans.reduce((sum, loan) => sum + loan.outstanding, 0)],
     ["Principal repaid", loans.reduce((sum, loan) => sum + loan.principal_paid + (loan.opening_principal_paid ?? 0), 0), "principal"],
     ["Interest paid", loans.reduce((sum, loan) => sum + loan.interest_paid + (loan.opening_interest_paid ?? 0), 0), "interest"],
@@ -140,10 +157,15 @@ export default function LoansPage() {
   return (
     <InternalShell user={user} active="loans">
       <header className="topbar">
-        <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Loans</h1></div>
+        <div><a href="/finance" className="eyebrow">Financial Cockpit</a><h1>Institutional Loans</h1></div>
+        <div className="toolbar">
+        <button className="btn secondary" type="button" disabled={busy || (!ready && !error)} onClick={() => void refreshRegister()}>
+          <RefreshCw size={16} /> {refreshing ? "Refreshing..." : "Refresh"}
+        </button>
         {showRegister && <button className="btn primary" type="button" disabled={!ready || busy} onClick={() => setEditing(!editing)}>
           {editing ? <X size={16} /> : <Plus size={16} />} {editing ? "Cancel" : "Add Loan"}
         </button>}
+        </div>
       </header>
       <div className="view-tabs" role="group" aria-label="Loans views">
         <button className={`tab-button ${showRegister ? "active" : ""}`} type="button" aria-pressed={showRegister}

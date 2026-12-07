@@ -61,7 +61,7 @@ export default function InternalShell({ children, user, active }: InternalShellP
             {canUseFinance && ["finance", "loans", "personal-loans"].includes(active) ? (<>
               <a className={`nav-link ${active === "loans" ? "active" : ""}`} href="/finance/loans" style={{ paddingLeft: 28 }}>
                 <Banknote size={18} />
-                <span>Loans</span>
+                <span>Institutional Loans</span>
               </a>
               <a className={`nav-link ${active === "personal-loans" ? "active" : ""}`} href="/finance/personal-loans" style={{ paddingLeft: 28 }}>
                 <Banknote size={18} />
