@@ -529,8 +529,22 @@ export type FinanceLoanReview = {
   amount: number;
 };
 
+export type FinanceLoanDraft = {
+  loan_id: string;
+  lender: string;
+  opening_date: string;
+  payment_month: string;
+  principal_amount: number;
+  interest_amount: number;
+  installment_amount: number;
+  illustrative: boolean;
+  debit_count: number;
+  bank_amount: number | null;
+  approved_interest: number | null;
+};
+
 export function listFinanceLoans() {
-  return request<{ items: FinanceLoan[]; reviews: FinanceLoanReview[] }>(loansPath);
+  return request<{ items: FinanceLoan[]; reviews: FinanceLoanReview[]; schedule_drafts: FinanceLoanDraft[] }>(loansPath);
 }
 
 export function saveFinanceLoanSplit(loanId: string, month: string, interest: string) {

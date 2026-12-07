@@ -7,7 +7,7 @@ import {
   createFinanceLoan, downloadFinanceLoanDocument, getProfile, linkFinanceLoanPayment,
   listFinanceLoans, listFinanceTransactions, unlinkFinanceLoanPayment, uploadFinanceLoanDocument,
   saveFinanceLoanSplit, dismissFinanceLoanReview,
-  type FinanceLoan, type FinanceLoanReview, type FinanceTransaction, type UserProfile
+  type FinanceLoan, type FinanceLoanDraft, type FinanceLoanReview, type FinanceTransaction, type UserProfile
 } from "@/lib/api";
 
 const currency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
@@ -19,6 +19,9 @@ export default function LoansPage() {
   const [user, setUser] = useState<UserProfile>();
   const [loans, setLoans] = useState<FinanceLoan[]>([]);
   const [reviews, setReviews] = useState<FinanceLoanReview[]>([]);
+  const [drafts, setDrafts] = useState<FinanceLoanDraft[]>([]);
+  const [draftLender, setDraftLender] = useState("");
+  const [splitDraft, setSplitDraft] = useState<FinanceLoanDraft>();
   const [review, setReview] = useState<FinanceLoanReview>();
   const [reviewLoan, setReviewLoan] = useState("");
   const [splitLoan, setSplitLoan] = useState<FinanceLoan>();
@@ -35,6 +38,7 @@ export default function LoansPage() {
     const register = await listFinanceLoans();
     setLoans(register.items);
     setReviews(register.reviews ?? []);
+    setDrafts(register.schedule_drafts ?? []);
     setReady(true);
   }
 
@@ -183,10 +187,46 @@ export default function LoansPage() {
                 <button className="btn secondary" type="submit" disabled={busy}><Upload size={15} /> Upload PDF</button>
               </form>
               <button className="btn secondary" type="button" disabled={busy} onClick={() => void chooseLoan(loan)}><Link2 size={15} /> Link Debit</button>
-              {loan.repayment_type === "EMI" && loan.match_amount != null && <button className="btn secondary" type="button" disabled={busy} onClick={() => setSplitLoan(loan)}>Approve Monthly Split</button>}
+              {loan.repayment_type === "EMI" && loan.match_amount != null && <button className="btn secondary" type="button" disabled={busy} onClick={() => {
+                setSplitDraft(undefined);
+                setSplitLoan(loan);
+              }}>Approve Monthly Split</button>}
             </td>
           </tr>)}</tbody>
         </table></div>}
+      </section>}
+      {drafts.length > 0 && <section className="panel">
+        <h2>Document Schedule Drafts</h2>
+        <label>Lender <select value={draftLender} onChange={(event) => setDraftLender(event.target.value)}>
+          <option value="">All lenders</option>
+          {[...new Set(drafts.map((draft) => draft.lender))].map((lender) => <option key={lender}>{lender}</option>)}
+        </select></label>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Loan / Month</th><th>Principal</th><th>Interest</th><th>Scheduled EMI</th><th>Bank Debits</th><th>Review</th><th>Action</th></tr></thead>
+          <tbody>{drafts.filter((draft) => !draftLender || draft.lender === draftLender).map((draft) => {
+            const loan = loans.find((item) => item.id === draft.loan_id);
+            const splitDiffers = Math.round((draft.principal_amount + draft.interest_amount - draft.installment_amount) * 100) !== 0;
+            const bankDiffers = draft.bank_amount !== null && draft.bank_amount !== draft.installment_amount;
+            const needsReview = draft.illustrative || splitDiffers || bankDiffers || draft.debit_count > 1;
+            const historical = draft.payment_month <= draft.opening_date.slice(0, 7) + "-01";
+            return <tr key={`${draft.loan_id}-${draft.payment_month}`}>
+              <td>{draft.lender}<div className="small muted">{draft.payment_month.slice(0, 7)}</div></td>
+              <td>{money(draft.principal_amount)}</td><td>{money(draft.interest_amount)}</td><td>{money(draft.installment_amount)}</td>
+              <td>{draft.bank_amount === null ? "No debit found" : money(draft.bank_amount)}</td>
+              <td><span className={`status-pill ${needsReview ? "warn" : ""}`}>{draft.approved_interest !== null ? "Split approved" : needsReview ? "Needs review" : "Draft"}</span>
+                {draft.illustrative && <div className="small muted">Illustrative schedule</div>}
+                {splitDiffers && <div className="small muted">Printed split differs from scheduled EMI</div>}
+                {bankDiffers && <div className="small muted">Bank difference {money(draft.bank_amount! - draft.installment_amount)}</div>}
+                {draft.debit_count > 1 && <div className="small muted">Multiple bank debits</div>}
+                {historical && <div className="small muted">Opening balance period</div>}
+              </td>
+              <td>{!historical && loan && <button className="btn secondary" type="button" disabled={busy} onClick={() => {
+                setSplitDraft(draft);
+                setSplitLoan(loan);
+              }}>Review Split</button>}</td>
+            </tr>;
+          })}</tbody>
+        </table></div>
       </section>}
       {ready && <section className="panel">
         <h2>Loan Matches to Review</h2>
@@ -227,7 +267,7 @@ export default function LoansPage() {
           <button className="btn secondary" type="button" onClick={() => setReview(undefined)}>Cancel</button>
         </div>
       </form>}
-      {splitLoan && <form className="panel" onSubmit={(event) => {
+      {splitLoan && <form key={`${splitLoan.id}-${splitDraft?.payment_month ?? "manual"}`} className="panel" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         void mutate(async () => {
@@ -237,9 +277,10 @@ export default function LoansPage() {
       }}>
         <h2>Approve Monthly Split · {splitLoan.lender}</h2>
         <div className="form-grid">
-          <label>Payment month<input name="month" type="month" required /></label>
-          <label>Scheduled interest (INR)<input name="interest" type="number" min="0" max={splitLoan.match_amount ?? undefined} step="0.01" required /></label>
+          <label>Payment month<input name="month" type="month" defaultValue={splitDraft?.payment_month.slice(0, 7)} readOnly={Boolean(splitDraft)} required /></label>
+          <label>Approved interest (INR)<input name="interest" type="number" min="0" max={splitLoan.match_amount ?? undefined} step="0.01" defaultValue={splitDraft?.approved_interest ?? splitDraft?.interest_amount} required /></label>
         </div>
+        {splitDraft && <p className="muted">Document principal {money(splitDraft.principal_amount)} · Scheduled EMI {money(splitDraft.installment_amount)}. Principal on a matched debit is the bank amount less the approved interest.</p>}
         <div className="button-row">
           <button className="btn primary" type="submit" disabled={busy}>Save Split</button>
           <button className="btn secondary" type="button" onClick={() => setSplitLoan(undefined)}>Cancel</button>
