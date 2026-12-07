@@ -525,6 +525,30 @@ export type FinanceLoan = {
 
 const loansPath = "/pgvector/finance/loans";
 
+export type FounderLoanCredit = {
+  bank_transaction_id: string;
+  received_on: string;
+  amount: number;
+  description: string;
+};
+
+export type FounderLoan = FounderLoanCredit & {
+  id: string;
+  lender: string;
+  annual_interest_rate: number;
+  notes: string | null;
+};
+
+const founderLoansPath = "/pgvector/finance/founder-loans";
+
+export function listFounderLoans() {
+  return request<{ items: FounderLoan[]; available_credits: FounderLoanCredit[] }>(founderLoansPath);
+}
+
+export function createFounderLoan(values: { lender: string; bank_transaction_id: string; annual_interest_rate: string; notes: string }) {
+  return request<{ id: string }>(founderLoansPath, { method: "POST", body: JSON.stringify(values) });
+}
+
 export type FinanceLoanReview = {
   transaction_id: string;
   loan_id: string | null;

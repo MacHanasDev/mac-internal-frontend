@@ -16,7 +16,7 @@ import { clearToken, type UserProfile } from "@/lib/api";
 type InternalShellProps = {
   children: ReactNode;
   user: UserProfile;
-  active: "hr" | "finance" | "loans" | "org" | "policies" | "reports";
+  active: "hr" | "finance" | "loans" | "personal-loans" | "org" | "policies" | "reports";
 };
 
 export default function InternalShell({ children, user, active }: InternalShellProps) {
@@ -58,12 +58,16 @@ export default function InternalShell({ children, user, active }: InternalShellP
                 <span>Financial Cockpit</span>
               </button>
             )}
-            {canUseFinance && (active === "finance" || active === "loans") ? (
+            {canUseFinance && ["finance", "loans", "personal-loans"].includes(active) ? (<>
               <a className={`nav-link ${active === "loans" ? "active" : ""}`} href="/finance/loans" style={{ paddingLeft: 28 }}>
                 <Banknote size={18} />
                 <span>Loans</span>
               </a>
-            ) : null}
+              <a className={`nav-link ${active === "personal-loans" ? "active" : ""}`} href="/finance/personal-loans" style={{ paddingLeft: 28 }}>
+                <Banknote size={18} />
+                <span>Personal Loans</span>
+              </a>
+            </>) : null}
             <button className="nav-link disabled" type="button">
               <ClipboardList size={18} />
               <span>Org Actions</span>
