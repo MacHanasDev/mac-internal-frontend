@@ -181,6 +181,8 @@ export type FinanceSummary = {
 };
 
 export type FinanceMonthly = {
+  pnl_loan_interest?: number;
+  ebt_expenses?: number;
   month: string;
   total_inflow: number;
   total_outflow: number;

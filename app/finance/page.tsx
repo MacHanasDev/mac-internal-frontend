@@ -723,6 +723,21 @@ export default function FinancePage() {
           </div>
         </section>
 
+        {dashboard.monthly.some((item) => item.ebt_expenses != null) && <section className="panel">
+          <h2>Monthly P&L</h2>
+          <div className="table-wrap"><table>
+            <thead><tr><th>Month</th><th>Customer Receipts</th><th>Loan Interest</th><th>Pre-tax Expenses</th><th>Earnings Before Tax</th></tr></thead>
+            <tbody>{dashboard.monthly.map((item) => (
+              <tr key={item.month}>
+                <td>{formatMonth(item.month)}</td>
+                <td>{money(item.customer_receipts)}</td>
+                <td>{money(item.pnl_loan_interest)}</td>
+                <td>{money(item.ebt_expenses)}</td>
+                <td>{money(item.customer_receipts - (item.ebt_expenses ?? 0))}</td>
+              </tr>
+            ))}</tbody>
+          </table></div>
+        </section>}
         {renderProfitabilitySections()}
       </>
     );
