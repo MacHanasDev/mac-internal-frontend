@@ -87,6 +87,7 @@ export default function LoansPage() {
       await createFinanceLoan({
         lender: form.get("lender"), document_url: form.get("document_url") || null,
         repayment_type: form.get("repayment_type"), opening_date: form.get("opening_date"),
+        annual_interest_rate: form.get("annual_interest_rate") || null,
         opening_principal: form.get("opening_principal"), prepaid_interest: form.get("prepaid_interest") || "0",
         upfront_fees: form.get("upfront_fees") || "0"
       });
@@ -222,7 +223,8 @@ export default function LoansPage() {
         <h2>Add Loan</h2>
         <div className="form-grid">
           <label>Lender<input name="lender" maxLength={160} required /></label>
-          <label>Repayment type<select name="repayment_type"><option value="EMI">EMI</option><option value="PRINCIPAL_ONLY">Principal-only NACH</option></select></label>
+          <label>Repayment type<select name="repayment_type"><option value="EMI">EMI</option><option value="PRINCIPAL_ONLY">Principal-only NACH</option><option value="TERMS_PENDING">Terms pending</option></select></label>
+          <label>Annual interest rate (%)<input name="annual_interest_rate" type="number" min="0" max="100" step="0.0001" /></label>
           <label>Opening balance date<input name="opening_date" type="date" required /></label>
           <label>Opening principal (INR)<input name="opening_principal" type="number" min="0.01" step="0.01" required /></label>
           <label>Prepaid interest (INR)<input name="prepaid_interest" type="number" min="0" step="0.01" defaultValue="0" /></label>
@@ -237,7 +239,8 @@ export default function LoansPage() {
         {loans.length === 0 ? <p>No loans recorded.</p> : <div className="table-wrap"><table>
           <thead><tr><th>Lender</th><th>Opening principal</th><th>Principal repaid</th><th>Interest paid</th><th>Outstanding</th><th>Documents and payments</th></tr></thead>
           <tbody>{loans.map((loan) => <tr key={loan.id}>
-            <td><strong>{loan.lender}</strong><div className="small muted">{loan.repayment_type === "EMI" ? "EMI" : "Principal-only NACH"} · {loan.opening_date}</div>
+            <td><strong>{loan.lender}</strong><div className="small muted">{loan.repayment_type === "EMI" ? "EMI" : loan.repayment_type === "PRINCIPAL_ONLY" ? "Principal-only NACH" : "Terms pending"} · {loan.opening_date}</div>
+              {loan.annual_interest_rate != null && <div className="small muted">{loan.annual_interest_rate}% p.a.</div>}
               {loan.review_note && <details>
                 <summary><span className="status-pill warn">Needs review</span></summary>
                 <p className="small muted">{loan.review_note}</p>
@@ -389,7 +392,7 @@ export default function LoansPage() {
             <option value="">{busy ? "Loading debits..." : "Select a debit"}</option>
             {candidates.map((item) => <option key={item.id} value={item.id}>{item.transaction_date.slice(0, 10)} · {money(item.amount)} · {item.description}</option>)}
           </select></label>
-          {selected.repayment_type === "EMI" && candidate && candidate.cashflow_group !== "LOAN_INTEREST" &&
+          {selected.repayment_type !== "PRINCIPAL_ONLY" && candidate && candidate.cashflow_group !== "LOAN_INTEREST" &&
             <label>Verified interest (INR)<input key={candidate.id} name="interest" type="number" min="0" max={candidate.amount} step="0.01" defaultValue={candidate.loan_emi_interest_amount ?? ""} required /></label>}
         </div>
         <div className="button-row">

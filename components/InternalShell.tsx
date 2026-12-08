@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import {
   BarChart3,
+  Sparkles,
   ClipboardList,
   Banknote,
   Landmark,
@@ -16,7 +17,7 @@ import { clearToken, type UserProfile } from "@/lib/api";
 type InternalShellProps = {
   children: ReactNode;
   user: UserProfile;
-  active: "hr" | "finance" | "loans" | "personal-loans" | "org" | "policies" | "reports";
+  active: "hr" | "finance" | "loans" | "personal-loans" | "scenarios" | "org" | "policies" | "reports";
 };
 
 export default function InternalShell({ children, user, active }: InternalShellProps) {
@@ -58,7 +59,7 @@ export default function InternalShell({ children, user, active }: InternalShellP
                 <span>Financial Cockpit</span>
               </button>
             )}
-            {canUseFinance && ["finance", "loans", "personal-loans"].includes(active) ? (<>
+            {canUseFinance && ["finance", "loans", "personal-loans", "scenarios"].includes(active) ? (<>
               <a className={`nav-link ${active === "loans" ? "active" : ""}`} href="/finance/loans" style={{ paddingLeft: 28 }}>
                 <Banknote size={18} />
                 <span>Institutional Loans</span>
@@ -66,6 +67,10 @@ export default function InternalShell({ children, user, active }: InternalShellP
               <a className={`nav-link ${active === "personal-loans" ? "active" : ""}`} href="/finance/personal-loans" style={{ paddingLeft: 28 }}>
                 <Banknote size={18} />
                 <span>Personal Loans</span>
+              </a>
+              <a className={`nav-link ${active === "scenarios" ? "active" : ""}`} href="/finance/scenarios" style={{ paddingLeft: 28 }}>
+                <Sparkles size={18} />
+                <span>Scenarios &amp; Projections</span>
               </a>
             </>) : null}
             <button className="nav-link disabled" type="button">

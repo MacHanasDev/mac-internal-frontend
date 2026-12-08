@@ -602,6 +602,7 @@ export default function FinancePage() {
         <div>
           <div className="eyebrow">Management Finance</div>
           <h1>Financial Cockpit</h1>
+          <a className="small" href="/finance/scenarios">Open AI scenarios &amp; projections →</a>
           <p className="muted">Bank-statement actuals, P&L review, counterparties, and scenarios.</p>
         </div>
         <div className="toolbar">

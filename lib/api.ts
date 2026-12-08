@@ -509,7 +509,8 @@ export type FinanceLoan = {
   id: string;
   lender: string;
   document_url: string | null;
-  repayment_type: "EMI" | "PRINCIPAL_ONLY";
+  repayment_type: "EMI" | "PRINCIPAL_ONLY" | "TERMS_PENDING";
+  annual_interest_rate?: number | null;
   opening_date: string;
   opening_principal: number;
   prepaid_interest: number;
@@ -718,5 +719,36 @@ export async function bulkUpdateFinanceTransactionClassification(
   return request<{ items: FinanceTransaction[]; total: number }>("/pgvector/finance/transactions/classification/bulk", {
     method: "PATCH",
     body: JSON.stringify(payload)
+  });
+}
+
+// Financial planning uses the same authenticated backend and finance role checks.
+export function getProjectionBaseline() {
+  return request<import("./finance-projections").ProjectionBaseline>("/pgvector/finance/projection-baseline", { cache: "no-store" });
+}
+
+export function analyzeProjection(prompt: string, assumptions: import("./finance-projections").ProjectionAssumptions, bankBalanceDate?: string) {
+  return request<import("./finance-projections").ProjectionAnalysis>("/pgvector/finance/projection-analyze", {
+    method: "POST", body: JSON.stringify({ prompt, assumptions, bank_balance_date: bankBalanceDate || null })
+  });
+}
+
+export function listProjectionScenarios() {
+  return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>("/pgvector/finance/scenarios", { cache: "no-store" });
+}
+
+export function saveProjectionScenario(name: string, prompt: string, analysis: import("./finance-projections").ProjectionAnalysis) {
+  return request<{ item: import("./finance-projections").SavedProjectionScenario }>("/pgvector/finance/scenarios", {
+    method: "POST", body: JSON.stringify({
+      scenario_name: name, forecast_months: analysis.assumptions.months,
+      base_period_start: analysis.baseline.period_start, base_period_end: analysis.baseline.period_end,
+      assumptions: { kind: "ai_projection_v1", prompt, parameters: analysis.assumptions, analysis }
+    })
+  });
+}
+
+export function saveProjectionCashBalance(entry: { source: "manual" | "imported"; amount?: number; balance_date?: string }) {
+  return request<{ saved: boolean }>("/pgvector/finance/projection-cash-balance", {
+    method: "PUT", body: JSON.stringify(entry)
   });
 }
