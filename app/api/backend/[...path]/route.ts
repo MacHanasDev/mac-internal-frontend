@@ -22,6 +22,7 @@ function backendUrl(path: string[]) {
 
 function proxyHeaders(request: NextRequest) {
   const headers = new Headers();
+  headers.set("x-mac-internal-proxy", "1");
   const authorization = request.headers.get("authorization");
   const contentType = request.headers.get("content-type");
   const appContext = request.headers.get("x-app-context");

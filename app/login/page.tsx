@@ -75,7 +75,7 @@ export default function LoginPage() {
 
           <h1>Sign in</h1>
           <p className="muted">
-            Use your MacProc credentials. HR needs HR_ADMIN or SUPERADMIN; finance needs FIN_ACCOUNTS or SUPERADMIN.
+            Sign in with an account authorized for Mac Internal.
           </p>
 
           {error ? <div className="banner error">{error}</div> : null}

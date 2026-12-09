@@ -16,6 +16,15 @@ import {
   X
 } from "lucide-react";
 import InternalShell from "@/components/InternalShell";
+import FinanceMisPnL from "@/components/FinanceMisPnL";
+import AccountingMarginByPeriod from "@/components/AccountingMarginByPeriod";
+
+const financialReportTabs = [
+  { id: "cash", label: "Monthly Cash Trend" },
+  { id: "pnl", label: "Monthly P&L" },
+  { id: "margin", label: "Margin by Period" },
+  { id: "ebt", label: "Earnings Before Income Tax" },
+] as const;
 import {
   clearToken,
   getFinanceCategories,
@@ -267,6 +276,7 @@ export default function FinancePage() {
   const [uploading, setUploading] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
   const [view, setView] = useState<FinanceView>("overview");
+  const [monthlyView, setMonthlyView] = useState<(typeof financialReportTabs)[number]["id"]>("cash");
   const [dashboard, setDashboard] = useState<FinanceDashboard>(EMPTY_DASHBOARD);
   const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
   const [imports, setImports] = useState<FinanceImport[]>([]);
@@ -683,7 +693,32 @@ export default function FinancePage() {
           })}
         </section>
 
-        <section className="panel">
+        <div className="view-tabs" role="tablist" aria-label="Financial reports" style={{ marginBottom: 12 }}>
+          {financialReportTabs.map((tab, index) => (
+            <button
+              key={tab.id}
+              id={`monthly-tab-${tab.id}`}
+              className={`tab-button ${monthlyView === tab.id ? "active" : ""}`}
+              type="button"
+              role="tab"
+              aria-selected={monthlyView === tab.id}
+              aria-controls={`monthly-panel-${tab.id}`}
+              tabIndex={monthlyView === tab.id ? 0 : -1}
+              onClick={() => setMonthlyView(tab.id)}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const count = financialReportTabs.length;
+                const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? count - 1 :
+                  (index + (event.key === "ArrowRight" ? 1 : -1) + count) % count;
+                const next = financialReportTabs[nextIndex].id;
+                setMonthlyView(next);
+                document.getElementById(`monthly-tab-${next}`)?.focus();
+              }}
+            >{tab.label}</button>
+          ))}
+        </div>
+        <section className="panel" role="tabpanel" id="monthly-panel-cash" aria-labelledby="monthly-tab-cash" hidden={monthlyView !== "cash"} tabIndex={0}>
           <div className="panel-header">
             <div>
               <h2>Monthly Cash Trend</h2>
@@ -724,65 +759,25 @@ export default function FinancePage() {
           </div>
         </section>
 
-        {dashboard.monthly.some((item) => item.ebt_expenses != null) && <section className="panel">
-          <h2>Monthly P&L</h2>
-          <div className="table-wrap"><table>
-            <thead><tr><th>Month</th><th>Customer Receipts</th><th>Loan Interest</th><th>Pre-tax Expenses</th><th>Earnings Before Tax</th></tr></thead>
-            <tbody>{dashboard.monthly.map((item) => (
-              <tr key={item.month}>
-                <td>{formatMonth(item.month)}</td>
-                <td>{money(item.customer_receipts)}</td>
-                <td>{money(item.pnl_loan_interest)}</td>
-                <td>{money(item.ebt_expenses)}</td>
-                <td>{money(item.customer_receipts - (item.ebt_expenses ?? 0))}</td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        </section>}
-        {renderProfitabilitySections()}
+        <section className="panel" role="tabpanel" id="monthly-panel-pnl" aria-labelledby="monthly-tab-pnl" hidden={monthlyView !== "pnl"} tabIndex={0}>
+          {monthlyView === "pnl" && <FinanceMisPnL revision={dashboard} />}
+        </section>
+        <div role="tabpanel" id="monthly-panel-margin" aria-labelledby="monthly-tab-margin" hidden={monthlyView !== "margin"} tabIndex={0}>
+          {monthlyView === "margin" && <AccountingMarginByPeriod revision={dashboard} />}
+        </div>
+        <section className="panel" role="tabpanel" id="monthly-panel-ebt" aria-labelledby="monthly-tab-ebt" hidden={monthlyView !== "ebt"} tabIndex={0}>
+          {monthlyView === "ebt" && renderEarningsBeforeTax()}
+        </section>
       </>
     );
   }
 
-  function renderProfitabilitySections() {
+  function renderEarningsBeforeTax() {
     const profitability = dashboard.profitability;
-    if (!profitability) return null;
+    if (!profitability) return <><h2>Earnings Before Income Tax</h2><p>No earnings data available.</p></>;
     const rows = [...profitability.quarters, profitability.overall].filter(Boolean) as FinanceProfitabilityPeriod[];
     return (
-      <div className="grid-two">
-        <section className="panel">
-          <div className="panel-header">
-            <div>
-              <h2>Operation Margin</h2>
-              <p className="muted">
-                {profitability.fy_label} / Customer payments - net goods purchased.
-              </p>
-            </div>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Period</th><th>Customer Payments</th><th>Net Goods Purchased</th><th>Margin</th><th>Margin %</th></tr>
-              </thead>
-              <tbody>
-                {rows.map((item) => (
-                  <tr key={`margin-${item.period_key}`}>
-                    <td>
-                      <strong>{item.period_label}</strong>
-                      <div className="small muted">{formatDate(item.period_start)} to {formatDate(item.period_end)}</div>
-                    </td>
-                    <td>{money(item.customer_payments)}</td>
-                    <td>{money(item.goods_purchased)}</td>
-                    <td><strong>{money(item.operating_margin_amount)}</strong></td>
-                    <td><strong>{percent(item.operating_margin_pct)}</strong></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="panel">
+      <>
           <div className="panel-header">
             <div>
               <h2>Earnings Before Income Tax</h2>
@@ -812,8 +807,7 @@ export default function FinancePage() {
               </tbody>
             </table>
           </div>
-        </section>
-      </div>
+      </>
     );
   }
 

@@ -1,0 +1,17 @@
+import type { ProjectionHistory } from "@/lib/finance-projections";
+const money = (n: number | null) => n === null ? "Unavailable" : n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const pct = (n: number | null) => n === null ? "Unavailable" : `${n.toFixed(2)}%`;
+export default function ProjectionHistoricalAssumptions({ history: h, scheduledDebt = false }: { history: ProjectionHistory; scheduledDebt?: boolean }) {
+  return <section className="panel"><h2>Historical averages behind the assumptions</h2><p className="muted">Completed calendar months only. Revenue and weighted gross margin use Accounting; expenses and repayments use bank activity. Historical operating expenses below combine salaries and overhead; the editable assumptions separate them.</p>
+    {scheduledDebt && <p className="small muted">The debt averages below are historical context only. This rerun uses the separate dated repayment ledger and user-directed personal-loan treatment.</p>}
+    <div className="table-wrap"><table><thead><tr><th>Observation window</th><th>Monthly invoice revenue</th><th>Weighted gross margin</th><th>Monthly operating expenses</th><th>Monthly interest</th><th>Average principal repaid</th><th>Data coverage</th></tr></thead><tbody>{[["Recent 3 months — baseline",h.recent_three],["Previous 3 months",h.previous_three],["Last 6 months — sensitivity",h.last_six]].map(([name, value]) => {
+      const row = value as ProjectionHistory["recent_three"];
+      return <tr key={String(name)}><td><strong>{String(name)}</strong><p className="small muted">{row.start} to {row.end}</p></td><td>{money(row.monthly_revenue)}</td><td>{pct(row.margin_pct)}</td><td>{money(row.monthly_expenses)}</td><td>{money(row.monthly_interest)}</td><td>{money(row.monthly_principal)}</td><td>{row.accounting_months}/{row.months} accounting · {row.bank_months}/{row.months} bank</td></tr>;
+    })}</tbody></table></div>
+    <p className="small">Recent versus previous 3-month averages: revenue {pct(h.revenue_average_change_pct)}, expenses {pct(h.expense_average_change_pct)}, margin {h.margin_change_points === null ? "unavailable" : `${h.margin_change_points.toFixed(2)} percentage points`}.</p>
+    <p className="small muted">Six-month first-to-last monthly revenue trend: {pct(h.six_month_compound_growth_pct)} compounded per month. This is descriptive; it is not assumed to continue. {h.baseline_policy}</p>
+    <p className="small muted">{h.debt_policy} Recent median principal repayment: {money(h.recent_three.median_monthly_principal)} per month.</p>
+    <details className="projection-details"><summary>Cash timing still needs confirmation</summary><ul>{h.unverified_cash_timing.map(note => <li key={note}>{note}</li>)}</ul><p className="small muted">These timing assumptions materially affect runway and funding; they are not established by the averages above.</p></details>
+    <details className="projection-details"><summary>Underlying month-by-month observations</summary><div className="table-wrap"><table><thead><tr><th>Month</th><th>Invoice revenue</th><th>Gross margin</th><th>Operating expenses</th><th>Interest</th><th>Principal repaid</th></tr></thead><tbody>{h.monthly.map(row => <tr key={row.month}><td>{row.month}</td><td>{money(row.revenue)}</td><td>{pct(row.margin_pct)}</td><td>{money(row.expenses)}</td><td>{money(row.interest)}</td><td>{money(row.principal)}</td></tr>)}</tbody></table></div></details>
+  </section>;
+}

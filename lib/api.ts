@@ -419,6 +419,12 @@ export async function getProfile() {
   return request<UserProfile>("/auth/me");
 }
 
+export type InternalUser = { email: string; full_name: string | null; role: string; status: string; access: string[] };
+
+export function listInternalUsers() {
+  return request<{ items: InternalUser[] }>("/auth/internal/users", { cache: "no-store" });
+}
+
 export async function getHrDashboard() {
   return request<{ summary: DashboardSummary; latest_payroll_run?: PayrollRun | null }>("/pgvector/hr/dashboard");
 }
@@ -733,22 +739,46 @@ export function analyzeProjection(prompt: string, assumptions: import("./finance
   });
 }
 
-export function listProjectionScenarios() {
-  return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>("/pgvector/finance/scenarios", { cache: "no-store" });
+export function listProjectionScenarios(includeScenarioId?: string | null) {
+  const query = new URLSearchParams({ latest_outlooks: "true" });
+  if (includeScenarioId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(includeScenarioId)) query.set("include_scenario_id", includeScenarioId);
+  return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>(`/pgvector/finance/scenarios?${query}`, { cache: "no-store" });
 }
 
-export function saveProjectionScenario(name: string, prompt: string, analysis: import("./finance-projections").ProjectionAnalysis) {
+export function saveProjectionScenario(name: string, prompt: string, analysis: import("./finance-projections").ProjectionAnalysis, scenarioKey: string) {
   return request<{ item: import("./finance-projections").SavedProjectionScenario }>("/pgvector/finance/scenarios", {
     method: "POST", body: JSON.stringify({
       scenario_name: name, forecast_months: analysis.assumptions.months,
       base_period_start: analysis.baseline.period_start, base_period_end: analysis.baseline.period_end,
-      assumptions: { kind: "ai_projection_v1", prompt, parameters: analysis.assumptions, analysis }
+      assumptions: { kind: "ai_projection_v1", scenario_key: scenarioKey, prompt, parameters: analysis.assumptions, analysis }
     })
   });
+}
+
+export function renameProjectionScenario(id: string, scenarioName: string) {
+  return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: JSON.stringify({ scenario_name: scenarioName })
+  });
+}
+
+export function deleteProjectionScenario(id: string) {
+  return request<{ deleted: boolean }>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function restoreProjectionScenario(id: string) {
+  return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/restore`, { method: "POST" });
 }
 
 export function saveProjectionCashBalance(entry: { source: "manual" | "imported"; amount?: number; balance_date?: string }) {
   return request<{ saved: boolean }>("/pgvector/finance/projection-cash-balance", {
     method: "PUT", body: JSON.stringify(entry)
   });
+}
+
+export function getFinanceMis() {
+  return request<import("./finance-mis").MisReport>("/pgvector/finance/mis-pnl", { cache: "no-store" });
+}
+
+export function getAccountingMargins(groupBy: "month" | "quarter" | "year") {
+  return request<{ items: import("./finance-mis").AccountingMarginPeriod[] }>(`/pgvector/finance/accounting-margin?group_by=${groupBy}`, { cache: "no-store" });
 }

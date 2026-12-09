@@ -1,0 +1,12 @@
+import type { DatedDebtSchedule } from "@/lib/finance-projections";
+const money = (n: number) => n.toLocaleString("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+export default function ProjectionDebtSchedule({ schedule: s }: { schedule: DatedDebtSchedule }) {
+  const lenders = [...new Set(s.periods.flatMap(p => p.payments.map(payment => payment.lender)))];
+  return <section className="panel"><h2>Dated loan cash flows used in this rerun</h2><p className="muted">{s.start_date} to {s.end_date} · {money(s.total_scheduled_cash)} total debt cash · historical averages are not used for future debt payments.</p>
+    <p>Personal loan: {money(s.personal_interest_monthly)} monthly interest ({s.personal_annual_rate}% simple annualised on ₹5 lakh), with no principal repayment. Other personal principal of {money(s.other_personal_principal_excluded)} stays deferred. {s.other_personal_interest_monthly === undefined ? "Its interest is excluded in this historical snapshot." : <>Other personal interest accrues at {money(s.other_personal_interest_monthly)} monthly; cash payments start in month {(s.personal_defer_months || 0)+1}{s.personal_catchup ? ", including forecast-period arrears" : ""}.</>}</p>
+    <p><strong>VelTech:</strong> received {s.veltech_received}; one-year moratorium ends {s.veltech_moratorium_end}. {s.veltech_policy}. This is a conservative provision; the actual post-moratorium repayment tenor and interest treatment still need confirmation.</p>
+    <p className="small muted">{s.excluded_one_time_repayment}</p>
+    <div className="table-wrap"><table><thead><tr><th>Forecast period</th>{lenders.map(lender => <th key={lender}>{lender}</th>)}<th>Total debt cash</th><th>Principal</th><th>Interest paid</th></tr></thead><tbody>{s.periods.map(row => <tr key={row.month}><td><strong>Month {row.month}</strong><div className="small muted">{row.period_start} to {row.period_end}</div></td>{lenders.map(lender => <td key={lender}>{money(row.payments.filter(p => p.lender===lender).reduce((sum,p) => sum+p.cash,0))}</td>)}<td><strong>{money(row.cash_payment)}</strong></td><td>{money(row.principal)}</td><td>{money(row.interest_cash)}</td></tr>)}</tbody></table></div>
+    <details className="projection-details"><summary>Schedule source and assumptions</summary><ul>{s.warnings.map((note,i) => <li key={i}>{note}</li>)}</ul><p className="small muted">{s.cash_treatment}</p></details>
+  </section>;
+}
