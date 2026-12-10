@@ -16,6 +16,7 @@ import {
   X
 } from "lucide-react";
 import InternalShell from "@/components/InternalShell";
+import CustomerOutstandingCard from "@/components/CustomerOutstandingCard";
 import FinanceMisPnL from "@/components/FinanceMisPnL";
 import AccountingMarginByPeriod from "@/components/AccountingMarginByPeriod";
 
@@ -675,6 +676,7 @@ export default function FinancePage() {
     return (
       <>
         <section className="metrics-grid">
+          <CustomerOutstandingCard summary={dashboard.customer_outstanding} loading={loading}/>
           {cards.map(({ label, value, Icon, cashflowGroup = "", direction = "", needsReview = false }) => {
             return (
               <button

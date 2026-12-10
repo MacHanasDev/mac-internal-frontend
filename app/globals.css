@@ -909,6 +909,16 @@ tr:last-child td {
 .projection-coverage-chart { margin: 18px 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
 .projection-coverage-chart figcaption { font-weight: 700; margin-bottom: 8px; }
 .projection-coverage-chart svg { display: block; width: 100%; max-height: 300px; }
+.profitability-levers .view-tabs { margin: 20px 0 14px; }
+.profitability-lever-metrics { margin: 20px 0; }
+@media (min-width: 1250px) { .profitability-lever-metrics { position: sticky; top: 8px; z-index: 5; padding: 8px; background: var(--surface); border-radius: var(--radius); box-shadow: 0 3px 12px rgba(16,24,40,.08); } }
+.profitability-lever-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.profitability-lever-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.profitability-lever-card .panel-header { flex-wrap: wrap; }
+.profitability-lever-card label { display: grid; gap: 6px; font-weight: 700; }
+.profitability-isolated-impact { padding-top: 10px; border-top: 1px solid var(--line); }
+.projection-pending { opacity: .6; }
+@media (max-width: 850px) { .profitability-lever-grid { grid-template-columns: 1fr; } }
 .projection-redline-row td { background: #fff3ee; color: #9c2a10; }
 .projection-critical-row td { background: #fee4e2; color: #912018; font-weight: 600; }
 [aria-label="Scenario workspace"] { margin-bottom: 16px; }
@@ -934,3 +944,69 @@ tr:last-child td {
 .mis-notes { font-size: .8rem; line-height: 1.6; color: var(--muted); }
 @media (max-width: 650px) { .mis-table th:first-child { min-width: 200px; max-width: 220px; } }
 .mis-table .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* Two-view cash and profitability planner. */
+.planning-bank-strip {display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:16px;padding:18px 22px;margin:16px 0;background:#f8fafc;border:1px solid var(--line);border-radius:12px;}
+.planning-bank-strip > div {display:flex;flex-direction:column;gap:5px;}
+.planning-bank-strip span {color:var(--muted);font-size:.8rem;}
+.planning-bank-strip strong {font-size:1.5rem;}
+.planning-bank-strip small {color:var(--muted);font-size:.76rem;}
+.planning-main-tabs {margin-bottom:24px;}
+.planning-main-tabs .tab-button {padding:12px 24px;font-size:1rem;}
+.planning-section-heading {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px;}
+.planning-section-heading h2 {margin-bottom:6px;}
+.planning-section-heading p {margin:0;}
+.planning-results {min-width:0;}
+.planning-results > .panel,.planning-results > .planning-two-column {margin-bottom:18px;}
+.planning-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px;}
+.planning-metric {border:1px solid var(--line);background:#fff;border-radius:12px;padding:18px;min-width:0;}
+.planning-metric > span {font-size:.78rem;color:var(--muted);display:block;margin-bottom:8px;}
+.planning-metric > strong {display:block;font-size:clamp(1.2rem,1.65vw,1.9rem);line-height:1.2;overflow-wrap:anywhere;}
+.planning-metric > p {font-size:.75rem;color:var(--muted);line-height:1.45;margin:10px 0 0;}
+.planning-metric.negative {border-top:3px solid #b42318;}.planning-metric.positive {border-top:3px solid #267563;}.planning-metric.funding {border-top:3px solid #365a96;}
+.planning-buckets {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:18px 0 10px;}
+.planning-bucket {border-top:3px solid #365a96;margin:0;}
+.planning-bucket.survival {border-top-color:#b76c25;}
+.planning-bucket h2 {font-size:1.15rem;margin:8px 0 12px;}
+.planning-bucket-amount {display:block;font-size:1.75rem;margin-bottom:8px;}
+.planning-bucket dl,.planning-pnl dl,.planning-cash-bridge dl {margin:12px 0;}
+.planning-bucket dl>div,.planning-pnl dl>div,.planning-cash-bridge dl>div {display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid #eef0f3;font-size:.85rem;}
+.planning-bucket dt,.planning-pnl dt,.planning-cash-bridge dt {color:#475467;}
+.planning-bucket dd,.planning-pnl dd,.planning-cash-bridge dd {margin:0;font-weight:650;text-align:right;font-variant-numeric:tabular-nums;}
+.planning-reserve-line {display:flex;justify-content:space-between;gap:10px;color:#b42318;background:#fff3ef;border:1px dashed #d2927c;border-radius:6px;padding:10px;font-size:.78rem;}
+.planning-charts {display:grid;grid-template-columns:1fr 1fr;gap:24px;}
+.planning-trend {margin:0;min-width:0;}.planning-trend figcaption {font-weight:700;margin-bottom:8px;}.planning-trend svg {display:block;width:100%;height:auto;}.planning-trend p {margin:0;}
+.planning-two-column {display:grid;grid-template-columns:1fr 1fr;gap:16px;}.planning-two-column>.panel {margin:0;min-width:0;}
+.planning-two-column h2,.planning-funding h2 {font-size:1.1rem;}
+.planning-pnl-total {font-weight:750;border-top:1px solid #cdd3db;}
+.planning-funding details>summary,.planning-assumptions>summary,.planning-saved>summary {cursor:pointer;font-weight:650;padding:4px 0;}
+.planning-funding details[open]>summary,.planning-assumptions[open]>summary,.planning-saved[open]>summary {margin-bottom:12px;}
+.planning-assumptions li {margin-bottom:8px;font-size:.85rem;line-height:1.5;}
+.planning-whatif-toolbar {display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:16px;}.planning-whatif-toolbar>div:first-child {flex:1;max-width:520px;}.planning-whatif-toolbar label {font-size:.78rem;}.planning-whatif-toolbar input {margin:4px 0 8px;}.planning-whatif-toolbar p {margin:0;}
+.planning-workspace {display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start;}
+.planning-controls {position:sticky;top:15px;}.planning-controls h2 {font-size:1.15rem;}
+.planning-lever {padding:14px 0;border-top:1px solid var(--line);}.planning-lever-label {display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;margin-bottom:10px;}.planning-lever-label label {font-size:.85rem;font-weight:650;}.planning-lever-label span {font-size:.7rem;}
+.planning-lever-input {display:grid;grid-template-columns:minmax(70px,1fr) 110px;gap:12px;align-items:center;}.planning-lever-input input[type=range] {padding:0;height:25px;accent-color:#365a96;box-shadow:none;cursor:pointer;}.planning-lever-input>div {position:relative;}.planning-lever-input input[type=number] {font-size:.85rem;padding:8px 26px 8px 7px;}.planning-lever-input>div>span {position:absolute;right:7px;top:10px;font-size:.7rem;color:var(--muted);pointer-events:none;}.planning-lever p {font-size:.72rem;margin:8px 0 0;}
+.planning-controls details summary {cursor:pointer;font-size:.85rem;font-weight:650;}.planning-comparison {background:#f1f6fb;border-radius:8px;padding:12px;font-size:.8rem;}
+.planning-workspace .planning-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.planning-workspace .planning-metric>strong {font-size:1.65rem;}.planning-workspace .planning-bucket-amount {font-size:1.4rem;}.planning-workspace .planning-bucket dl>div {flex-wrap:wrap;gap:4px;}
+.planning-saved {margin-bottom:18px;}.planning-saved-list {display:flex;flex-direction:column;gap:8px;}.planning-saved-list article {display:flex;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;}.planning-saved-open {flex:1;display:flex;flex-direction:column;gap:5px;text-align:left;border:0;background:transparent;cursor:pointer;color:var(--ink);}.planning-saved-open span {font-size:.73rem;color:var(--muted);}
+.planning-ai {border:1px solid #a8bcd9;background:#f8faff;margin-bottom:18px;}.planning-ai h2 {margin:8px 0;font-size:1.2rem;}.planning-ai-changes {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;}.planning-ai-changes article {background:white;border:1px solid var(--line);border-radius:8px;padding:14px;}.planning-ai-changes strong {display:block;margin:10px 0;}.planning-ai-changes p {font-size:.85rem;margin:0;}.planning-review-stale {opacity:.85;}
+.planning-loan {background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0;}.planning-loan h3 {font-size:1rem;}.planning-loan-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px;}.planning-loan .planning-metric {padding:12px;}.planning-loan .planning-metric>strong {font-size:1.3rem;}
+@media(max-width:1200px) {.planning-workspace {grid-template-columns:270px minmax(0,1fr);}.planning-workspace .planning-two-column,.planning-workspace .planning-charts {grid-template-columns:1fr;}.planning-bucket dl>div {flex-wrap:wrap;gap:4px;}.planning-whatif-toolbar {align-items:flex-start;flex-direction:column;}}
+@media(max-width:800px) {.planning-bank-strip {grid-template-columns:1fr;gap:16px;}.planning-metrics {grid-template-columns:1fr 1fr;}.planning-workspace {grid-template-columns:1fr;}.planning-controls {position:static;}.planning-buckets,.planning-two-column,.planning-charts,.planning-ai-changes {grid-template-columns:1fr;}.planning-section-heading {align-items:flex-start;flex-direction:column;}.planning-saved-list article {flex-wrap:wrap;}.planning-saved-open {min-width:100%;}.planning-loan-grid {grid-template-columns:1fr;}}
+@media(max-width:460px) {.planning-metrics,.planning-workspace .planning-metrics {grid-template-columns:1fr;}.planning-main-tabs .tab-button {padding:12px 16px;}.planning-whatif-toolbar .button-row {align-items:stretch;}.planning-whatif-toolbar .button-row button {flex:1;}}
+.planning-lever-input input {width:100%;min-width:0;}
+.planning-lever-input>div {min-width:0;}
+.planning-whatif-toolbar label {display:block;}
+.planning-whatif-toolbar input {width:100%;}
+.planning-lever-input {grid-template-columns:minmax(60px,1fr) 130px;gap:10px;}
+.customer-outstanding-card {display:flex;flex-direction:column;gap:6px;}
+.customer-outstanding-card p {margin:0;line-height:1.45;}
+.customer-outstanding-card .metric-value {font-size:1.5rem;}
+.customer-outstanding-card.compact {background:transparent;box-shadow:none;border:0;padding:0;}
+.customer-outstanding-card.compact p {font-size:.72rem;}
+.customer-outstanding-card.compact p strong {display:inline;font-size:inherit;}
+.planning-bank-strip {grid-template-columns:1.2fr 1.35fr 1fr 1fr;}
+.planning-collections {background:#f0f7f5;border:1px solid #bad5cd;border-radius:8px;padding:12px;font-size:.85rem;line-height:1.5;}
+@media(max-width:980px){.planning-bank-strip {grid-template-columns:1fr 1fr;}}
+@media(max-width:580px){.planning-bank-strip {grid-template-columns:1fr;}}

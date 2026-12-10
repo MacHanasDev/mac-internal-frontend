@@ -245,7 +245,10 @@ export type FinanceCategories = {
   pl_categories: string[];
 };
 
+export type CustomerOutstanding = { total_outstanding: number; overdue_outstanding: number; open_orders: number; as_of: string; source: string };
+
 export type FinanceDashboard = {
+  customer_outstanding?: CustomerOutstanding;
   summary: FinanceSummary;
   monthly: FinanceMonthly[];
   profitability?: FinanceProfitability | null;
@@ -769,6 +772,23 @@ export function restoreProjectionScenario(id: string) {
   return request<ListResponse<import("./finance-projections").SavedProjectionScenario>>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/restore`, { method: "POST" });
 }
 
+export function getProfitabilityLevers(id: string, signal?: AbortSignal) {
+  return request<{ plan: import("./profitability-levers").ProfitabilityLeverPlan | null }>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/profitability-levers`, { cache: "no-store", signal });
+}
+export function suggestProfitabilityLevers(id: string, signal?: AbortSignal) {
+  return request<{ plan: import("./profitability-levers").ProfitabilityLeverPlan }>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/profitability-levers/suggest`, { method: "POST", signal });
+}
+export function calculateProfitabilityLevers(id: string, values: import("./profitability-levers").ProfitabilityValues, sourceFingerprint: string, signal?: AbortSignal) {
+  return request<import("./profitability-levers").LeverEvaluation>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/profitability-levers/calculate`, {
+    method: "POST", body: JSON.stringify({ values, source_fingerprint: sourceFingerprint }), signal
+  });
+}
+export function saveProfitabilityLevers(id: string, values: import("./profitability-levers").ProfitabilityValues, sourceFingerprint: string, signal?: AbortSignal) {
+  return request<{ plan: import("./profitability-levers").ProfitabilityLeverPlan }>(`/pgvector/finance/scenarios/${encodeURIComponent(id)}/profitability-levers`, {
+    method: "PUT", body: JSON.stringify({ values, source_fingerprint: sourceFingerprint }), signal
+  });
+}
+
 export function saveProjectionCashBalance(entry: { source: "manual" | "imported"; amount?: number; balance_date?: string }) {
   return request<{ saved: boolean }>("/pgvector/finance/projection-cash-balance", {
     method: "PUT", body: JSON.stringify(entry)
@@ -781,4 +801,20 @@ export function getFinanceMis() {
 
 export function getAccountingMargins(groupBy: "month" | "quarter" | "year") {
   return request<{ items: import("./finance-mis").AccountingMarginPeriod[] }>(`/pgvector/finance/accounting-margin?group_by=${groupBy}`, { cache: "no-store" });
+}
+
+export function getCurrentPlanning() {
+  return request<import("./finance-planning").PlanningSnapshot>("/pgvector/finance/planning/current", { method: "POST" });
+}
+export function calculatePlanning(sourceId: string, values: import("./finance-planning").PlanningValues, signal?: AbortSignal) {
+  return request<import("./finance-projections").ProjectionAnalysis>("/pgvector/finance/planning/calculate", { method: "POST", body: JSON.stringify({ source_id: sourceId, values }), signal });
+}
+export function reviewPlanning(sourceId: string, values: import("./finance-planning").PlanningValues, signal?: AbortSignal) {
+  return request<import("./finance-planning").PlanningReview>("/pgvector/finance/planning/review", { method: "POST", body: JSON.stringify({ source_id: sourceId, values }), signal });
+}
+export function savePlanning(sourceId: string, values: import("./finance-planning").PlanningValues, name: string, scenarioKey: string, review?: import("./finance-planning").PlanningReview | null) {
+  return request<{ item: import("./finance-projections").SavedProjectionScenario }>("/pgvector/finance/planning/save", { method: "POST", body: JSON.stringify({ source_id: sourceId, values, name, scenario_key: scenarioKey, review }) });
+}
+export function loadPlanning(id: string) {
+  return request<import("./finance-planning").PlanningSaved>(`/pgvector/finance/planning/saved/${encodeURIComponent(id)}`, { cache: "no-store" });
 }

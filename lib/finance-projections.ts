@@ -1,6 +1,7 @@
 export type HistoricalWindow = { start: string; end: string; months: number; accounting_months: number; bank_months: number; monthly_revenue: number | null; margin_pct: number | null; monthly_expenses: number | null; monthly_interest: number | null; monthly_principal: number | null; median_monthly_principal: number | null };
 export type ProjectionHistory = { monthly: { month: string; revenue: number | null; margin_pct: number | null; expenses: number | null; interest: number | null; principal: number | null }[]; recent_three: HistoricalWindow; previous_three: HistoricalWindow; last_six: HistoricalWindow; revenue_average_change_pct: number | null; expense_average_change_pct: number | null; margin_change_points: number | null; six_month_compound_growth_pct: number | null; baseline_policy: string; debt_policy: string; unverified_cash_timing: string[] };
 export type ProjectionAssumptions = {
+  opening_collection_days?: number; opening_collection_start?: string;
   model_version: number; monthly_salaries: number; salary_reduction_pct: number;
   client_payment_days: number; personal_defer_months: number; personal_catchup: number;
   survival_reserve_months: number; survival_initial_months: number; od_limit: number; od_annual_rate: number;
@@ -42,6 +43,7 @@ export type BucketSummary = {
 export type FinancingComparison = { unfinanced: Projection; od: Projection; term_loan: Projection | null; term_loan_solved: boolean; term_note: string };
 export type CashBalance = { source: "manual" | "imported" | "scenario_manual"; amount: number; balance_date: string | null; imported_amount: number; saved_at?: string };
 export type ProjectionBaseline = {
+  customer_outstanding?: import("./api").CustomerOutstanding;
   model_version?: number; expense_split?: { salaries: number; operating: number; total: number }; debt_schedule?: DatedDebtSchedule;
   historical_trends?: ProjectionHistory;
   cash_balance?: CashBalance;
@@ -51,6 +53,8 @@ export type ProjectionBaseline = {
   accounts: { bank_name: string | null; account_number_masked: string; balance: number | null; balance_date: string | null }[];
 };
 export type ProjectionAnalysis = {
+  collection_policy?: { version: number; opening_days: number; opening_start: string; opening_expected_by: string; opening_outstanding: number; expected_opening_receipts: number; new_sales_days: number };
+  planning_version?: number; bucket_policy_version?: number;
   model_version?: number; financing_comparison?: FinancingComparison; policies?: string[]; calculated_measures?: { action: string; owner: string; timing: string; impact: string; tradeoff: string }[];
   debt_schedule?: DatedDebtSchedule;
   runway_extension?: { months: number; runway_months: number | null; fundraising_start_month: number | null; note: string };
@@ -64,7 +68,7 @@ export type ProjectionAnalysis = {
 };
 export type SavedProjectionScenario = {
   id: string; scenario_name: string; created_at: string;
-  assumptions: { kind?: string; scenario_key?: string; deleted_at?: string | null; prompt?: string; parameters?: ProjectionAssumptions; analysis?: ProjectionAnalysis };
+  assumptions: { kind?: string; scenario_key?: string; deleted_at?: string | null; prompt?: string; parameters?: ProjectionAssumptions; analysis?: ProjectionAnalysis; profitability_levers?: import("./profitability-levers").ProfitabilityLeverPlan };
 };
 
 // Older saved runs predate stable keys; preserve their name-based identity on rerun.

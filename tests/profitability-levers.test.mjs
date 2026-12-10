@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import ts from "typescript";
+import { readFile } from "node:fs/promises";
+const source = await readFile(new URL("../lib/profitability-levers.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+const { leverInputs, parseLeverInputs, sameLeverValues } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+const values = { monthly_revenue: 2000000, margin_pct: 15, revenue_growth_pct: 5, monthly_salaries: 400000, monthly_expenses: 100000, client_payment_days: 75, survival_initial_months: 10, od_limit: 2000000 };
+assert.deepEqual(parseLeverInputs(leverInputs(values)).values, values);
+assert.ok(parseLeverInputs({ ...leverInputs(values), margin_pct: "" }).error);
+assert.ok(parseLeverInputs({ ...leverInputs(values), monthly_revenue: "Infinity" }).error);
+assert.ok(parseLeverInputs({ ...leverInputs(values), monthly_salaries: "-1" }).error);
+assert.ok(parseLeverInputs({ ...leverInputs(values), client_payment_days: "75.5" }).error);
+assert.ok(parseLeverInputs({ ...leverInputs(values), survival_initial_months: "4" }).error);
+assert.equal(parseLeverInputs({ ...leverInputs(values), od_limit: "0" }).values.od_limit, 0);
+assert.equal(sameLeverValues(values, { ...values }), true);
+assert.equal(sameLeverValues(values, { ...values, margin_pct: 16 }), false);
+console.log("Lever input checks passed: valid targets, blank/non-finite/negative values, calendar days, reserve floor, zero credit and change detection.");

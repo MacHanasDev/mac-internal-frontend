@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const source=fs.readFileSync(new URL('../lib/finance-planning.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const sandbox={exports:{},Intl,Date};vm.runInNewContext(js,sandbox);
+const {planningInputs,parsePlanningInputs,samePlanningValues}=sandbox.exports;
+const values={monthly_revenue:1895747.67,margin_pct:6.22,revenue_growth_pct:0,monthly_salaries:490184.67,monthly_expenses:120861.42,client_payment_days:75,od_limit:2000000,receivable_recovery_pct:80};
+const inputs=planningInputs(values);assert(samePlanningValues(parsePlanningInputs(inputs).values,values));
+for(const changed of [{margin_pct:''},{monthly_salaries:'-1'},{client_payment_days:'75.5'},{margin_pct:'Infinity'},{receivable_recovery_pct:'101'},{revenue_growth_pct:'51'}])assert(parsePlanningInputs({...inputs,...changed}).error);
+assert(parsePlanningInputs({...inputs,od_limit:'0',revenue_growth_pct:'-5.84'}).values);
+assert(!samePlanningValues(values,{...values,margin_pct:7.43}));
+console.log('Planning controls passed: current defaults, numeric edits, zero credit, downside growth and invalid-input protection.');
